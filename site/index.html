@@ -56,9 +56,12 @@ label.f input{margin-top:3px}
 @media (prefers-color-scheme:dark){.alert.err{background:#3b1010;color:#fecaca}}
 .lock{max-width:380px;margin:12vh auto;text-align:center}
 .lock .card{text-align:left}
-.bars{display:flex;align-items:flex-end;gap:3px;height:120px;padding-top:6px}
-.bars div{flex:1;min-width:4px;border-radius:3px 3px 0 0;position:relative}
-.bars div span{position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);font-size:9.5px;color:var(--mut)}
+.bars{display:flex;align-items:flex-end;gap:3px;height:120px;padding-top:6px;position:relative}
+.bars>div[data-i]{cursor:pointer;opacity:.8;transition:opacity .08s}
+.bars>div[data-i]:hover,.bars>div.act{opacity:1;outline:2px solid var(--ink);outline-offset:1px}
+.tip{position:absolute;z-index:3;min-width:150px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12.5px;box-shadow:0 6px 20px rgba(0,0,0,.25);pointer-events:none;transform:translateY(-100%)}
+.bars>div[data-i]{flex:1;min-width:4px;border-radius:3px 3px 0 0;position:relative}
+.bars>div[data-i] span{position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);font-size:9.5px;color:var(--mut)}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .seg button{border:0;border-radius:0;padding:6px 10px;font-size:13px}
 .seg button.on{background:var(--acc);color:#fff}
@@ -326,8 +329,8 @@ function renderDash() {
   $('#t-dash').innerHTML = `
   <div class="kpis">${kpi('Today', t)}${kpi('Yesterday', y)}${kpi('Last 7 days', w)}${kpi('This month', mo)}</div>
   <div class="card"><h2>Profit per day (last 14 days)</h2>
-    <div class="bars">${days.map((v, i) => `<div title="${dateList(todayStr(-13), T)[i]}: ${usd(v)}" style="height:${Math.max(3, Math.abs(v) / max * 100)}%;background:${v >= 0 ? 'var(--good)' : 'var(--bad)'};opacity:.85"><span>${dateList(todayStr(-13), T)[i].slice(8)}</span></div>`).join('')}</div>
-    <div style="height:18px"></div></div>
+    <div class="bars" id="bars">${days.map((v, i) => `<div data-i="${i}" style="height:${Math.max(3, Math.abs(v) / max * 100)}%;background:${v >= 0 ? 'var(--good)' : 'var(--bad)'}"><span>${dateList(todayStr(-13), T)[i].slice(8)}</span></div>`).join('')}<div id="tip" class="tip hide"></div></div>
+    <div style="height:18px"></div><div class="sub">Hover or tap a bar for details · click it to open that day.</div></div>
   <div class="grid2">
     <div class="card"><h2>Not invoiced yet <span class="sub">(since ${openFrom})</span></h2>
       <div class="kv"><span>Delivered orders</span><b>${open.delivered}</b></div>
@@ -341,6 +344,27 @@ function renderDash() {
       <div class="sub" style="margin-top:6px">Orders created ${todayStr(-13).slice(5)}→${todayStr(-4).slice(5)}: ${r7.tot} · confirmed ${pct(r7.conf, r7.tot)} · delivered ${pct(r7.del, r7.tot)} (${pct(r7.del, r7.conf)} of confirmed)</div></div>
   </div>
   <div class="card sub">Profit = what GibShip pays you for delivered orders (sale − delivery fee − product cost, in USDT) − Meta ad spend${S.dailyOther ? ' − other daily costs' : ''}. Orders count on the day they were delivered; ads on the day they were spent.</div>`;
+  wireBars();
+}
+function wireBars() {
+  const bars = $('#bars'), tip = $('#tip'); if (!bars) return;
+  const T = todayStr(0), list = dateList(todayStr(-13), T);
+  const showTip = el => {
+    const d = list[+el.dataset.i], r = M.byDay[d] || { delivered: 0, payout: 0, ads: 0, profit: -(S.dailyOther || 0) };
+    tip.innerHTML = `<b>${d}</b><div class="kv"><span>Profit</span><b class="${cls(r.profit)}">${usd(r.profit)}</b></div><div class="kv"><span>Delivered</span><b>${r.delivered}</b></div><div class="kv"><span>Payout</span><b>${usd(r.payout)}</b></div><div class="kv"><span>Ads</span><b>${usd(r.ads)}</b></div>`;
+    tip.classList.remove('hide');
+    const bb = bars.getBoundingClientRect(), eb = el.getBoundingClientRect();
+    let x = eb.left - bb.left + eb.width / 2 - tip.offsetWidth / 2;
+    x = Math.max(0, Math.min(x, bb.width - tip.offsetWidth));
+    tip.style.left = x + 'px'; tip.style.top = '-6px';
+    bars.querySelectorAll('[data-i]').forEach(b => b.classList.toggle('act', b === el));
+  };
+  bars.querySelectorAll('[data-i]').forEach(el => {
+    el.onmouseenter = () => showTip(el);
+    el.ontouchstart = e => { if (!el.classList.contains('act')) { e.preventDefault(); showTip(el); } };
+    el.onclick = () => { show('days'); dayDetail(list[+el.dataset.i]); };
+  });
+  bars.onmouseleave = () => { tip.classList.add('hide'); bars.querySelectorAll('.act').forEach(b => b.classList.remove('act')); };
 }
 const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
 function addDay(d, n) { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
