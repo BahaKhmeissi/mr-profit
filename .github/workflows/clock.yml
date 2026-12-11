@@ -1,0 +1,37 @@
+name: Clock (starts a sync every 15 min)
+
+# GitHub's own cron hasn't fired on this repo, so this job keeps time itself:
+# it starts the sync every 15 minutes for ~5.5 hours, then restarts itself.
+# To stop it: Actions > Clock > "..." > Disable workflow.
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/clock.yml']
+  schedule:
+    - cron: '17 */6 * * *'   # backup restart if the chain ever breaks
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+concurrency:
+  group: clock
+  cancel-in-progress: true
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Start a sync every 15 minutes
+        run: |
+          for i in $(seq 1 22); do
+            sleep 900
+            gh workflow run sync.yml --ref main || echo "dispatch failed, retry next tick"
+          done
+      - name: Restart the clock
+        if: success()
+        run: gh workflow run clock.yml --ref main
