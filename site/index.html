@@ -404,7 +404,7 @@ function importInvoices(list) {
     for (const d of inv.debits || []) {
       const o = ords.get(String(d.oid)); if (!o || !o.items || o.items.length !== 1 || !inv.usdt) continue;
       const [item, qty] = o.items[0]; const unit = Math.abs(d.amt) / inv.usdt / qty;
-      if (unit > 0 && unit < 100) { const k = String(item); S.costs[k] = Object.assign({ n: (S.costs[k] || {}).n || 'SKU ' + k }, S.costs[k] || {}, { c: Math.round(unit * 100) / 100 }); }
+      if (unit > 0 && unit < 100) { const k = String(item); S.costs[k] = Object.assign({ n: (S.costs[k] || {}).n || 'SKU ' + k }, S.costs[k] || {}, { c: Math.round(unit * 2) / 2 }); }
     }
     if (inv.usdt) S.usdtRate = inv.usdt; if (inv.taux) S.feeRate = inv.taux;
   }
@@ -449,10 +449,12 @@ function renderInv() {
       <div><div class="sub">Real profit for period</div><b class="${cls(realProfit)}">${usd(realProfit)}</b></div>
       <div><div class="sub">Profit per order</div><b>${(inv.orders || []).length ? usd(realProfit / inv.orders.length) : '—'}</b></div>
     </div>
+    ${Math.abs(c.est.cost + (inv.adj || 0)) > 50 ? `<div class="sub" style="margin-top:8px">Product cost differs because GibShip charges it when a parcel <b>ships</b>, not when it's delivered, so some cost lands on the invoice before or after. Over several invoices it evens out.</div>` : ''}
     ${c.extra.length ? `<div class="alert" style="margin-top:10px">${c.extra.length} order(s) show as delivered in this period but are not on this invoice: ${c.extra.map(o => esc(o.ext || o.id)).join(', ')}. Check they appear on the next invoice.</div>` : ''}
     ${inv.monthly ? `<div class="sub" style="margin-top:6px">Monthly fee listed on the invoice: ${mru(inv.monthly)} (not deducted from this invoice's net).</div>` : ''}
     </div>`;
   }).join('') || '<div class="card">No invoices imported on this device yet.</div>'}
+  ${rows.length > 1 ? (() => { let a = 0, e = 0, ads = 0; for (const inv of rows) { const c = invCompare(inv); a += inv.netUsdt || 0; e += c.est.net; ads += c.period.ads + c.period.other; } return `<div class="card"><h2>All invoices together</h2><div class="kv"><span>Paid to you (GibShip)</span><b>${usd(a)}</b></div><div class="kv"><span>App estimate</span><b>${usd(e)}</b></div><div class="kv"><span>Difference</span><b>${usd(a - e)} (${fmt((a - e) / (a || 1) * 100, 1)}%)</b></div><div class="kv"><span>Meta ads in these periods</span><b>${usd(ads)}</b></div><div class="kv"><span>Real profit</span><b class="${cls(a - ads)}">${usd(a - ads)}</b></div></div>`; })() : ''}
   <div class="card"><h2>Import invoices from GibShip</h2>
     <p class="sub" style="margin-top:0">GibShip doesn't share invoices through its API, so they come in with one tap from your GibShip session:</p>
     <ol class="sub" style="padding-left:18px">
