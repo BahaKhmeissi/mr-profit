@@ -147,7 +147,7 @@ const LS = {
 let S = loadSettings();
 let DATA = null;        // decrypted payload
 let INVOICES = LS.get('pa_invoices', []);
-let VIEW = { tab: 'dash', range: 30, prodRange: 7 };
+let VIEW = { tab: 'dash', range: 30, prodRange: 7, page: 0, per: 10 };
 
 function loadSettings() {
   const s = Object.assign({}, DEFAULTS, LS.get('pa_settings', {}));
@@ -187,7 +187,7 @@ async function unlock(pw, remember) {
 }
 
 // ---------------- helpers ----------------
-const fmt = (n, d = 2) => (n == null || isNaN(n)) ? '—' : Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const fmt = (n, d = 2) => (n == null || isNaN(n)) ? '—' : (Math.abs(n) < 0.5 * Math.pow(10, -d) ? 0 : Number(n)).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 const usd = (n, d = 2) => (n < 0 ? '−$' : '$') + fmt(Math.abs(n), d);
 const mru = n => fmt(n, 0) + ' MRU';
 const cls = n => n > 0.004 ? 'pos' : (n < -0.004 ? 'neg' : '');
@@ -373,14 +373,26 @@ function renderDays() {
   const T = todayStr(0), from = todayStr(-(VIEW.range - 1));
   const rows = dateList(from, T).reverse().map(d => M.byDay[d] || { d, delivered: 0, rev: 0, feeUsd: 0, costUsd: 0, payout: 0, ads: 0, retFee: 0, other: S.dailyOther || 0, profit: -(S.dailyOther || 0), orders: [], camps: {} });
   const tot = sumDays(M, from, T);
+  const pages = Math.max(1, Math.ceil(rows.length / VIEW.per));
+  VIEW.page = Math.min(VIEW.page, pages - 1);
+  const pageRows = rows.slice(VIEW.page * VIEW.per, (VIEW.page + 1) * VIEW.per);
+  const pager = pages > 1 ? `<div class="row" style="justify-content:space-between;margin-top:10px">
+    <span class="sub">Days ${VIEW.page * VIEW.per + 1}–${Math.min(rows.length, (VIEW.page + 1) * VIEW.per)} of ${rows.length}</span>
+    <div class="row" style="gap:4px"><button data-pg="prev" ${VIEW.page === 0 ? 'disabled' : ''}>‹</button>
+    ${Array.from({ length: pages }, (_, i) => `<button data-pg="${i}" class="${i === VIEW.page ? 'pri' : ''}" style="min-width:36px">${i + 1}</button>`).join('')}
+    <button data-pg="next" ${VIEW.page >= pages - 1 ? 'disabled' : ''}>›</button>
+    <select id="perSel" style="width:auto;padding:6px">${[7, 10, 15, 31].map(n => `<option value="${n}" ${n === VIEW.per ? 'selected' : ''}>${n} / page</option>`).join('')}</select></div></div>` : `<div class="row" style="justify-content:flex-end;margin-top:10px"><select id="perSel" style="width:auto;padding:6px">${[7, 10, 15, 31].map(n => `<option value="${n}" ${n === VIEW.per ? 'selected' : ''}>${n} / page</option>`).join('')}</select></div>`;
   $('#t-days').innerHTML = `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Daily profit</h2>
    <div class="seg">${[7, 14, 30, 60].map(n => `<button data-r="${n}" class="${VIEW.range === n ? 'on' : ''}">${n}d</button>`).join('')}</div></div>
   <div class="scroll"><table class="tbl"><tr><th>Day</th><th>Deliv.</th><th>Sales MRU</th><th>Fees $</th><th>Products $</th><th>Payout $</th><th>Ads $</th><th>Profit $</th><th>ROI</th></tr>
-  ${rows.map(r => `<tr class="click" data-d="${r.d}"><td>${r.d.slice(5)}</td><td>${r.delivered}</td><td>${fmt(r.rev, 0)}</td><td>${fmt(r.feeUsd)}</td><td>${fmt(r.costUsd)}</td><td>${fmt(r.payout)}</td><td>${fmt(r.ads)}</td><td class="${cls(r.profit)}"><b>${fmt(r.profit)}</b></td><td>${r.ads ? fmt(r.payout / r.ads, 1) + 'x' : '—'}</td></tr>`).join('')}
-  <tr class="tot"><td>Total</td><td>${tot.delivered}</td><td>${fmt(tot.rev, 0)}</td><td>${fmt(tot.feeUsd)}</td><td>${fmt(tot.costUsd)}</td><td>${fmt(tot.payout)}</td><td>${fmt(tot.ads)}</td><td class="${cls(tot.profit)}">${fmt(tot.profit)}</td><td>${tot.ads ? fmt(tot.payout / tot.ads, 1) + 'x' : '—'}</td></tr></table></div>
+  ${pageRows.map(r => `<tr class="click" data-d="${r.d}"><td>${r.d.slice(5)}</td><td>${r.delivered}</td><td>${fmt(r.rev, 0)}</td><td>${fmt(r.feeUsd)}</td><td>${fmt(r.costUsd)}</td><td>${fmt(r.payout)}</td><td>${fmt(r.ads)}</td><td class="${cls(r.profit)}"><b>${fmt(r.profit)}</b></td><td>${r.ads ? fmt(r.payout / r.ads, 1) + 'x' : '—'}</td></tr>`).join('')}
+  <tr class="tot"><td>Total ${VIEW.range}d</td><td>${tot.delivered}</td><td>${fmt(tot.rev, 0)}</td><td>${fmt(tot.feeUsd)}</td><td>${fmt(tot.costUsd)}</td><td>${fmt(tot.payout)}</td><td>${fmt(tot.ads)}</td><td class="${cls(tot.profit)}">${fmt(tot.profit)}</td><td>${tot.ads ? fmt(tot.payout / tot.ads, 1) + 'x' : '—'}</td></tr></table></div>
+  ${pager}
   <div class="sub" style="margin-top:6px">Tap a day for its orders and ad spend. ROI = payout ÷ ad spend (above 1x = ads paid for themselves).</div></div>
   <div id="dayDetail"></div>`;
-  $('#t-days').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { VIEW.range = +b.dataset.r; renderDays(); });
+  $('#t-days').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { VIEW.range = +b.dataset.r; VIEW.page = 0; renderDays(); });
+  $('#t-days').querySelectorAll('[data-pg]').forEach(b => b.onclick = () => { const v = b.dataset.pg; VIEW.page = v === 'prev' ? VIEW.page - 1 : v === 'next' ? VIEW.page + 1 : +v; renderDays(); });
+  const ps = $('#perSel'); if (ps) ps.onchange = () => { VIEW.per = +ps.value; VIEW.page = 0; renderDays(); };
   $('#t-days').querySelectorAll('tr[data-d]').forEach(tr => tr.onclick = () => dayDetail(tr.dataset.d));
 }
 function dayDetail(d) {
