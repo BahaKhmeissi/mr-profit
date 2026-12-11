@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Profit</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E📊%3C/text%3E%3C/svg%3E">
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#0f172a;--mut:#64748b;--line:#e2e8f0;--acc:#0d9488;--good:#15803d;--bad:#b91c1c;--warn:#b45309;--chip:#eef2f7}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1220;--card:#111a2e;--ink:#e5e9f2;--mut:#93a0b8;--line:#22304d;--acc:#2dd4bf;--good:#4ade80;--bad:#f87171;--warn:#fbbf24;--chip:#1a2540}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);-webkit-text-size-adjust:100%}
+.wrap{max-width:1100px;margin:0 auto;padding:12px 12px 90px}
+header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 12px}
+header h1{font-size:19px;margin:0;flex:1}
+.sub{color:var(--mut);font-size:12.5px}
+button,.btn{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 12px;cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button:disabled{opacity:.5}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:9px;padding:8px 10px;width:100%}
+textarea{min-height:90px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom));z-index:5}
+nav button{flex:1;border:0;background:none;font-size:12.5px;color:var(--mut);padding:8px 2px;border-radius:8px}
+nav button.on{color:var(--acc);font-weight:700;background:var(--chip)}
+@media (min-width:900px){nav{position:sticky;top:0;bottom:auto;border:1px solid var(--line);border-radius:12px;margin-bottom:12px}.wrap{padding-bottom:30px}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.card h2{font-size:15px;margin:0 0 10px}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:12px}
+@media (min-width:700px){.kpis{grid-template-columns:repeat(4,1fr)}}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.kpi .l{font-size:12px;color:var(--mut)}
+.kpi .v{font-size:22px;font-weight:750;margin:2px 0}
+.kpi .s{font-size:12px;color:var(--mut)}
+.pos{color:var(--good)}.neg{color:var(--bad)}.warn{color:var(--warn)}
+.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
+.tbl th,.tbl td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.tbl th:first-child,.tbl td:first-child{text-align:left}
+.tbl th{color:var(--mut);font-weight:600;font-size:12px}
+.tbl tr.click{cursor:pointer}
+.tbl tr.tot td{font-weight:700;border-top:2px solid var(--line)}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grid2{display:grid;grid-template-columns:1fr;gap:10px}
+@media (min-width:700px){.grid2{grid-template-columns:1fr 1fr}}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:3px 0}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+label.f{display:block;font-size:12px;color:var(--mut)}
+label.f input{margin-top:3px}
+.chip{display:inline-block;background:var(--chip);border-radius:99px;padding:2px 9px;font-size:12px;margin:2px}
+.alert{border-radius:10px;padding:9px 12px;margin-bottom:10px;font-size:13.5px;background:#fef3c7;color:#78350f}
+@media (prefers-color-scheme:dark){.alert{background:#3a2a07;color:#fde68a}}
+.alert.err{background:#fee2e2;color:#7f1d1d}
+@media (prefers-color-scheme:dark){.alert.err{background:#3b1010;color:#fecaca}}
+.lock{max-width:380px;margin:12vh auto;text-align:center}
+.lock .card{text-align:left}
+.bars{display:flex;align-items:flex-end;gap:3px;height:120px;padding-top:6px}
+.bars div{flex:1;min-width:4px;border-radius:3px 3px 0 0;position:relative}
+.bars div span{position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);font-size:9.5px;color:var(--mut)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;padding:6px 10px;font-size:13px}
+.seg button.on{background:var(--acc);color:#fff}
+.hide{display:none!important}
+small.mut,.mut{color:var(--mut)}
+code{background:var(--chip);padding:1px 5px;border-radius:5px;font-size:12px;word-break:break-all}
+details summary{cursor:pointer;color:var(--mut);font-size:13px}
+</style>
+</head>
+<body>
+<div id="lock" class="lock">
+  <div style="font-size:40px">🔒</div>
+  <h1 style="font-size:20px;margin:6px 0 16px">Private</h1>
+  <div class="card">
+    <label class="f">Password<input id="pw" type="password" autocomplete="current-password" autofocus></label>
+    <label class="row" style="margin:10px 0;font-size:13px;gap:6px"><input id="remember" type="checkbox" style="width:auto" checked> Keep me unlocked on this device</label>
+    <button class="pri" id="unlockBtn" style="width:100%">Unlock</button>
+    <div id="lockMsg" class="sub" style="margin-top:10px"></div>
+  </div>
+</div>
+
+<div id="app" class="wrap hide">
+  <header>
+    <h1>📊 Profit</h1>
+    <span class="sub" id="syncInfo"></span>
+    <button id="reloadBtn" title="Reload latest data">↻</button>
+    <button id="logoutBtn" title="Lock">🔒</button>
+  </header>
+  <nav id="nav">
+    <button data-t="dash" class="on">Today</button>
+    <button data-t="days">Days</button>
+    <button data-t="prod">Products</button>
+    <button data-t="inv">Invoices</button>
+    <button data-t="set">Settings</button>
+  </nav>
+  <div id="alerts"></div>
+  <section id="t-dash"></section>
+  <section id="t-days" class="hide"></section>
+  <section id="t-prod" class="hide"></section>
+  <section id="t-inv" class="hide"></section>
+  <section id="t-set" class="hide"></section>
+</div>
+
+<script>
+'use strict';
+// ---------------- defaults (editable in Settings, saved on this device) ----------------
+const DEFAULTS = {
+  usdtRate: 45.0,        // MRU per USDT used by GibShip for payout + product cost
+  feeRate: 39.9,         // MRU per $ used by GibShip to charge the delivery fee
+  feeNkc: 6,             // $ per delivered order in Nouakchott
+  feeOther: 8,           // $ per delivered order outside Nouakchott
+  feeDefault: 6.5,       // $ when the city is unknown
+  feeReturn: 0,          // $ charged per returned order (0 = not charged)
+  dailyOther: 0,         // $ other daily expenses (tools, salaries...)
+  monthlyFeeMru: 0,      // GibShip monthly fee in MRU (0 = ignore)
+  // product cost in $ per unit (GibShip marketplace price), keyed by GibShip item id (= store SKU)
+  costs: {
+    '7214': { n: 'Green tea mask', c: 1 },   '7247': { n: 'Gold peel-off mask', c: 2 },
+    '7242': { n: 'Sadwir licorice mask', c: 2 }, '7225': { n: 'Prostate cream', c: 2 },
+    '7226': { n: 'Back posture belt', c: 3 }, '7235': { n: 'Hand siphon pump', c: 2 },
+    '7246': { n: '3-in-1 cable', c: 3 },     '7243': { n: 'Travel organizer 7pcs', c: 3 },
+    '7229': { n: 'Glass crack repair', c: 1 }, '7228': { n: 'Stain remover spray', c: 2 },
+    '7234': { n: 'Men shaper vest', c: 2 },   '7236': { n: 'Hair removal device', c: 2 },
+    '7232': { n: 'Pulse oximeter', c: 2 }
+  },
+  // GibShip marketplace listing id -> item id (for SKUs like MKP-7051-243106)
+  listing: { '6997':'7214','7000':'7247','7002':'7242','6697':'7225','6705':'7226','7051':'7235','6717':'7246','7028':'7243','7031':'7229','7188':'7228','7032':'7234','6994':'7236','7025':'7232' },
+  // campaign name keyword -> SKU (to split ad spend per product)
+  camp: 'hand pump=7235\npump=7235\ngreen tea=7214\ngold=7247\npeel=7247\ncable=7246\n3 in 1=7246\ntravel=7243\nglass=7229\nstain=7228\nsain=7228\nsadwir=7242\nlicorice=7242\nback belt=7226\nprostate=7225\ndictamini=DICT\ndictamni=DICT',
+  exclude: ''            // GibShip order ids or external ids to ignore (tests), comma separated
+};
+const DELIVERED = new Set(['DELIVERED']);
+const RETURNED = new Set(['RETURN', 'REFUND']);
+const PIPE = new Set(['ACCEPTED', 'SCHEDULED', 'PACKAGING', 'DELIVERY_INPROGRESS', 'PAYMENT_INPROGRESS']);
+const LOST = new Set(['REFUSED', 'CANCELED', 'UNREACHABLE', 'DUPLICATED']);
+
+const $ = s => document.querySelector(s);
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} }
+};
+let S = loadSettings();
+let DATA = null;        // decrypted payload
+let INVOICES = LS.get('pa_invoices', []);
+let VIEW = { tab: 'dash', range: 30, prodRange: 7 };
+
+function loadSettings() {
+  const s = Object.assign({}, DEFAULTS, LS.get('pa_settings', {}));
+  s.costs = Object.assign({}, DEFAULTS.costs, (LS.get('pa_settings', {}) || {}).costs || {});
+  s.listing = Object.assign({}, DEFAULTS.listing, (LS.get('pa_settings', {}) || {}).listing || {});
+  return s;
+}
+function saveSettings() { LS.set('pa_settings', S); }
+
+// ---------------- crypto ----------------
+const b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function decrypt(box, password) {
+  const enc = new TextEncoder();
+  const base = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64d(box.salt), iterations: box.iter, hash: 'SHA-256' },
+    base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(box.iv) }, key, b64d(box.ct));
+  let bytes = new Uint8Array(plain);
+  if (box.gz) {
+    const ds = new DecompressionStream('gzip');
+    const stream = new Blob([bytes]).stream().pipeThrough(ds);
+    bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+async function fetchBox() {
+  const r = await fetch('data.enc.json?t=' + Date.now(), { cache: 'no-store' });
+  if (!r.ok) throw new Error('No data published yet (' + r.status + ')');
+  return r.json();
+}
+async function unlock(pw, remember) {
+  const box = await fetchBox();
+  const data = await decrypt(box, pw);
+  DATA = data;
+  if (remember) LS.set('pa_pw', pw); else { LS.del('pa_pw'); sessionStorage.setItem('pa_pw', pw); }
+  return data;
+}
+
+// ---------------- helpers ----------------
+const fmt = (n, d = 2) => (n == null || isNaN(n)) ? '—' : Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const usd = (n, d = 2) => (n < 0 ? '−$' : '$') + fmt(Math.abs(n), d);
+const mru = n => fmt(n, 0) + ' MRU';
+const cls = n => n > 0.004 ? 'pos' : (n < -0.004 ? 'neg' : '');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const day = iso => (iso || '').slice(0, 10);
+function todayStr(off = 0) { const d = new Date(); d.setUTCDate(d.getUTCDate() + off); return d.toISOString().slice(0, 10); }
+function dateList(from, to) { const out = []; let d = new Date(from + 'T00:00:00Z'); const e = new Date(to + 'T00:00:00Z'); while (d <= e) { out.push(d.toISOString().slice(0, 10)); d.setUTCDate(d.getUTCDate() + 1); } return out; }
+function normSku(sku) {
+  sku = String(sku || '').trim();
+  const m = sku.match(/MKP-(\d+)/i);
+  if (m) return S.listing[m[1]] || ('MKP-' + m[1]);
+  const n = sku.match(/^G?(\d{3,6})$/i);
+  return n ? n[1] : sku;
+}
+function excluded() { return new Set(String(S.exclude || '').split(/[\s,]+/).filter(Boolean)); }
+function campMap() {
+  return String(S.camp || '').split('\n').map(l => l.split('=')).filter(p => p.length === 2 && p[0].trim())
+    .map(([k, v]) => [k.trim().toLowerCase(), v.trim()]).sort((a, b) => b[0].length - a[0].length);
+}
+function campSku(name) { const n = String(name || '').toLowerCase(); for (const [k, v] of campMap()) if (n.includes(k)) return v; return 'other'; }
+function prodName(sku) { return (S.costs[sku] && S.costs[sku].n) || (sku === 'DICT' ? 'Dictamni cream' : sku === 'other' ? 'Other / unmapped' : 'SKU ' + sku); }
+
+// Invoice facts (actual fee per order, actual product cost) override estimates when known
+function invoiceIndex() {
+  const idx = new Map();
+  for (const inv of INVOICES) for (const o of inv.orders || []) idx.set(String(o.id), { feeUsd: o.feeUsd, city: o.city, inv: inv.id });
+  return idx;
+}
+
+// ---------------- core calculation ----------------
+function orderEcon(o, invIdx) {
+  const lines = (o.lines || []).map(l => ({ sku: normSku(l.sku), qty: Number(l.qty || 1) }));
+  let costUsd = 0, unknown = [];
+  for (const l of lines) {
+    const c = S.costs[l.sku];
+    if (c && c.c != null) costUsd += Number(c.c) * l.qty; else unknown.push(l.sku);
+  }
+  const inv = invIdx.get(String(o.id));
+  const city = (inv && inv.city) || o.city || '';
+  let feeUsd;
+  if (inv && inv.feeUsd != null) feeUsd = Number(inv.feeUsd);
+  else if (city) feeUsd = /nouakchott/i.test(city) ? S.feeNkc : S.feeOther;
+  else feeUsd = S.feeDefault;
+  const rev = Number(o.price || 0) + 0;               // MRU collected from the customer
+  const feeMru = feeUsd * S.feeRate;
+  const payout = (rev - feeMru) / S.usdtRate - costUsd; // USDT you get for this order
+  const mainSku = lines[0] ? lines[0].sku : 'other';
+  return { rev, feeUsd, feeMru, costUsd, payout, lines, mainSku, unknown, city };
+}
+
+function build() {
+  const ex = excluded();
+  const invIdx = invoiceIndex();
+  const orders = (DATA.orders || []).filter(o => !ex.has(String(o.id)) && !ex.has(String(o.ext)));
+  const byDay = {};   // date -> {delivered, units, rev, feeUsd, costUsd, payout, returned, retFee, ads, orders:[]}
+  const ensure = d => byDay[d] || (byDay[d] = { d, delivered: 0, units: 0, rev: 0, feeUsd: 0, costUsd: 0, payout: 0, returned: 0, retFee: 0, ads: 0, other: S.dailyOther || 0, created: 0, orders: [], camps: {} });
+  const unknownSkus = new Set();
+  const prod = {};    // sku -> per-day stats
+  const P = (sku, d) => { const p = prod[sku] || (prod[sku] = {}); return p[d] || (p[d] = { delivered: 0, units: 0, payout: 0, ads: 0, created: 0, purch: 0 }); };
+  for (const o of orders) {
+    const st = String(o.status || '').toUpperCase();
+    const created = day(o.createdAt);
+    if (created) { ensure(created).created++; }
+    const e = orderEcon(o, invIdx);
+    if (created) P(e.mainSku, created).created++;
+    if (DELIVERED.has(st) && o.deliveredAt) {
+      const d = day(o.deliveredAt), r = ensure(d);
+      r.delivered++; r.rev += e.rev; r.feeUsd += e.feeUsd; r.costUsd += e.costUsd; r.payout += e.payout;
+      r.units += e.lines.reduce((a, l) => a + l.qty, 0);
+      r.orders.push({ o, e });
+      e.unknown.forEach(s => unknownSkus.add(s));
+      const p = P(e.mainSku, d); p.delivered++; p.units += e.lines.reduce((a, l) => a + l.qty, 0); p.payout += e.payout;
+    } else if (RETURNED.has(st) && S.feeReturn) {
+      const d = day(o.returnedAt || o.updatedAt), r = ensure(d);
+      r.returned++; r.retFee += S.feeReturn * S.feeRate / S.usdtRate;
+    }
+  }
+  for (const row of (DATA.meta && DATA.meta.rows) || []) {
+    const r = ensure(row.d); r.ads += row.spend;
+    r.camps[row.c] = (r.camps[row.c] || 0) + row.spend;
+    const p = P(campSku(row.c), row.d); p.ads += row.spend; p.purch += row.purch || 0;
+  }
+  for (const r of Object.values(byDay)) r.profit = r.payout - r.retFee - r.ads - r.other;
+  // pipeline
+  const pipe = { n: 0, payout: 0, waiting: 0 };
+  for (const o of orders) {
+    const st = String(o.status || '').toUpperCase();
+    if (PIPE.has(st)) { pipe.n++; pipe.payout += orderEcon(o, invIdx).payout; }
+    else if (st === 'WAITING' || st === 'RECALL' || st === 'BACKLOG') pipe.waiting++;
+  }
+  return { byDay, prod, pipe, orders, unknownSkus };
+}
+
+function sumDays(M, from, to) {
+  const t = { delivered: 0, units: 0, rev: 0, feeUsd: 0, costUsd: 0, payout: 0, retFee: 0, ads: 0, other: 0, profit: 0, created: 0, returned: 0 };
+  for (const d of dateList(from, to)) { const r = M.byDay[d]; if (!r) { t.other += S.dailyOther || 0; t.profit -= S.dailyOther || 0; continue; } for (const k in t) t[k] += r[k] || 0; }
+  return t;
+}
+function rates(M, from, to) {
+  let tot = 0, conf = 0, del = 0, ret = 0, lost = 0, open = 0;
+  for (const o of M.orders) {
+    const c = day(o.createdAt); if (!c || c < from || c > to) continue;
+    const st = String(o.status || '').toUpperCase(); tot++;
+    if (DELIVERED.has(st)) { del++; conf++; } else if (RETURNED.has(st)) { ret++; conf++; } else if (PIPE.has(st)) { conf++; open++; } else if (LOST.has(st)) lost++; else open++;
+  }
+  return { tot, conf, del, ret, lost, open };
+}
+
+// ---------------- rendering ----------------
+let M = null;
+function render() {
+  if (!DATA) return;
+  M = build();
+  $('#syncInfo').textContent = 'Synced ' + timeAgo(DATA.syncedAt);
+  const al = [];
+  for (const e of DATA.errors || []) al.push(`<div class="alert ${/no (api key|token) set/i.test(e) ? '' : 'err'}">⚠️ ${esc(e)}</div>`);
+  if (M.unknownSkus.size) al.push(`<div class="alert">Missing product cost for: ${[...M.unknownSkus].map(esc).join(', ')} → add it in Settings (profit is overstated until then).</div>`);
+  const age = (Date.now() - new Date(DATA.syncedAt)) / 36e5;
+  if (age > 3) al.push(`<div class="alert">Data is ${Math.round(age)} h old. The hourly sync may have stopped (check GitHub → Actions).</div>`);
+  $('#alerts').innerHTML = al.join('');
+  renderDash(); renderDays(); renderProd(); renderInv(); renderSet();
+}
+function timeAgo(iso) { const m = Math.round((Date.now() - new Date(iso)) / 6e4); if (m < 1) return 'just now'; if (m < 60) return m + ' min ago'; const h = Math.round(m / 60); return h < 48 ? h + ' h ago' : Math.round(h / 24) + ' days ago'; }
+
+function kpi(label, t, extra = '') {
+  return `<div class="kpi"><div class="l">${label}</div><div class="v ${cls(t.profit)}">${usd(t.profit)}</div>
+  <div class="s">${t.delivered} delivered · payout ${usd(t.payout, 0)} · ads ${usd(t.ads, 0)}${extra}</div></div>`;
+}
+function renderDash() {
+  const T = todayStr(0), Y = todayStr(-1);
+  const mStart = T.slice(0, 8) + '01';
+  const t = sumDays(M, T, T), y = sumDays(M, Y, Y), w = sumDays(M, todayStr(-6), T), mo = sumDays(M, mStart, T);
+  const r7 = rates(M, todayStr(-13), todayStr(-4));
+  const last = INVOICES.slice().sort((a, b) => b.to.localeCompare(a.to))[0];
+  const openFrom = last ? addDay(last.to, 1) : (DATA.since || mStart);
+  const open = sumDays(M, openFrom, T);
+  const days = dateList(todayStr(-13), T).map(d => M.byDay[d] ? M.byDay[d].profit : -(S.dailyOther || 0));
+  const max = Math.max(1, ...days.map(Math.abs));
+  $('#t-dash').innerHTML = `
+  <div class="kpis">${kpi('Today', t)}${kpi('Yesterday', y)}${kpi('Last 7 days', w)}${kpi('This month', mo)}</div>
+  <div class="card"><h2>Profit per day (last 14 days)</h2>
+    <div class="bars">${days.map((v, i) => `<div title="${dateList(todayStr(-13), T)[i]}: ${usd(v)}" style="height:${Math.max(3, Math.abs(v) / max * 100)}%;background:${v >= 0 ? 'var(--good)' : 'var(--bad)'};opacity:.85"><span>${dateList(todayStr(-13), T)[i].slice(8)}</span></div>`).join('')}</div>
+    <div style="height:18px"></div></div>
+  <div class="grid2">
+    <div class="card"><h2>Not invoiced yet <span class="sub">(since ${openFrom})</span></h2>
+      <div class="kv"><span>Delivered orders</span><b>${open.delivered}</b></div>
+      <div class="kv"><span>GibShip should pay you</span><b>${usd(open.payout)}</b></div>
+      <div class="kv"><span>Ad spend</span><b>${usd(open.ads)}</b></div>
+      <div class="kv"><span>Net profit</span><b class="${cls(open.profit)}">${usd(open.profit)}</b></div></div>
+    <div class="card"><h2>On the way</h2>
+      <div class="kv"><span>Confirmed / in delivery</span><b>${M.pipe.n}</b></div>
+      <div class="kv"><span>Payout if all delivered</span><b>${usd(M.pipe.payout)}</b></div>
+      <div class="kv"><span>Waiting / to call back</span><b>${M.pipe.waiting}</b></div>
+      <div class="sub" style="margin-top:6px">Orders created ${todayStr(-13).slice(5)}→${todayStr(-4).slice(5)}: ${r7.tot} · confirmed ${pct(r7.conf, r7.tot)} · delivered ${pct(r7.del, r7.tot)} (${pct(r7.del, r7.conf)} of confirmed)</div></div>
+  </div>
+  <div class="card sub">Profit = what GibShip pays you for delivered orders (sale − delivery fee − product cost, in USDT) − Meta ad spend${S.dailyOther ? ' − other daily costs' : ''}. Orders count on the day they were delivered; ads on the day they were spent.</div>`;
+}
+const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
+function addDay(d, n) { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
+
+function renderDays() {
+  const T = todayStr(0), from = todayStr(-(VIEW.range - 1));
+  const rows = dateList(from, T).reverse().map(d => M.byDay[d] || { d, delivered: 0, rev: 0, feeUsd: 0, costUsd: 0, payout: 0, ads: 0, retFee: 0, other: S.dailyOther || 0, profit: -(S.dailyOther || 0), orders: [], camps: {} });
+  const tot = sumDays(M, from, T);
+  $('#t-days').innerHTML = `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Daily profit</h2>
+   <div class="seg">${[7, 14, 30, 60].map(n => `<button data-r="${n}" class="${VIEW.range === n ? 'on' : ''}">${n}d</button>`).join('')}</div></div>
+  <div class="scroll"><table class="tbl"><tr><th>Day</th><th>Deliv.</th><th>Sales MRU</th><th>Fees $</th><th>Products $</th><th>Payout $</th><th>Ads $</th><th>Profit $</th><th>ROI</th></tr>
+  ${rows.map(r => `<tr class="click" data-d="${r.d}"><td>${r.d.slice(5)}</td><td>${r.delivered}</td><td>${fmt(r.rev, 0)}</td><td>${fmt(r.feeUsd)}</td><td>${fmt(r.costUsd)}</td><td>${fmt(r.payout)}</td><td>${fmt(r.ads)}</td><td class="${cls(r.profit)}"><b>${fmt(r.profit)}</b></td><td>${r.ads ? fmt(r.payout / r.ads, 1) + 'x' : '—'}</td></tr>`).join('')}
+  <tr class="tot"><td>Total</td><td>${tot.delivered}</td><td>${fmt(tot.rev, 0)}</td><td>${fmt(tot.feeUsd)}</td><td>${fmt(tot.costUsd)}</td><td>${fmt(tot.payout)}</td><td>${fmt(tot.ads)}</td><td class="${cls(tot.profit)}">${fmt(tot.profit)}</td><td>${tot.ads ? fmt(tot.payout / tot.ads, 1) + 'x' : '—'}</td></tr></table></div>
+  <div class="sub" style="margin-top:6px">Tap a day for its orders and ad spend. ROI = payout ÷ ad spend (above 1x = ads paid for themselves).</div></div>
+  <div id="dayDetail"></div>`;
+  $('#t-days').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { VIEW.range = +b.dataset.r; renderDays(); });
+  $('#t-days').querySelectorAll('tr[data-d]').forEach(tr => tr.onclick = () => dayDetail(tr.dataset.d));
+}
+function dayDetail(d) {
+  const r = M.byDay[d]; const el = $('#dayDetail');
+  if (!r) { el.innerHTML = `<div class="card">Nothing on ${d}.</div>`; return; }
+  el.innerHTML = `<div class="card"><h2>${d}</h2>
+  <div class="scroll"><table class="tbl"><tr><th>Order</th><th>Products</th><th>City</th><th>Sale MRU</th><th>Fee $</th><th>Cost $</th><th>Payout $</th></tr>
+  ${r.orders.map(({ o, e }) => `<tr><td>${esc(o.ext || o.id)}</td><td>${e.lines.map(l => esc(prodName(l.sku)) + ' ×' + l.qty).join(', ')}</td><td>${esc(e.city || '?')}</td><td>${fmt(e.rev, 0)}</td><td>${fmt(e.feeUsd)}</td><td>${fmt(e.costUsd)}</td><td>${fmt(e.payout)}</td></tr>`).join('') || '<tr><td colspan=7>No delivered orders</td></tr>'}
+  </table></div>
+  <h2 style="margin-top:14px">Ad spend</h2>
+  <table class="tbl">${Object.entries(r.camps).sort((a, b) => b[1] - a[1]).map(([c, s]) => `<tr><td>${esc(c)}</td><td>${usd(s)}</td></tr>`).join('') || '<tr><td>No ad spend</td></tr>'}</table></div>`;
+  el.scrollIntoView({ behavior: 'smooth' });
+}
+
+function renderProd() {
+  const T = todayStr(0), from = todayStr(-(VIEW.prodRange - 1));
+  const list = Object.entries(M.prod).map(([sku, days]) => {
+    const t = { delivered: 0, units: 0, payout: 0, ads: 0, created: 0, purch: 0 };
+    for (const [d, v] of Object.entries(days)) if (d >= from && d <= T) for (const k in t) t[k] += v[k] || 0;
+    t.profit = t.payout - t.ads; return [sku, t];
+  }).filter(([, t]) => t.delivered || t.ads || t.created).sort((a, b) => b[1].profit - a[1].profit);
+  $('#t-prod').innerHTML = `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Per product</h2>
+  <div class="seg">${[7, 14, 30].map(n => `<button data-pr="${n}" class="${VIEW.prodRange === n ? 'on' : ''}">${n}d</button>`).join('')}</div></div>
+  <div class="scroll"><table class="tbl"><tr><th>Product</th><th>Orders in</th><th>Delivered</th><th>Payout $</th><th>Ads $</th><th>Profit $</th><th>Ads / deliv.</th></tr>
+  ${list.map(([sku, t]) => `<tr><td>${esc(prodName(sku))}</td><td>${t.created}</td><td>${t.delivered}</td><td>${fmt(t.payout)}</td><td>${fmt(t.ads)}</td><td class="${cls(t.profit)}"><b>${fmt(t.profit)}</b></td><td>${t.delivered ? usd(t.ads / t.delivered) : '—'}</td></tr>`).join('') || '<tr><td colspan=7>No data in this range</td></tr>'}
+  </table></div><div class="sub" style="margin-top:6px">Ad spend is matched to products by campaign name (Settings → Campaigns). Delivered orders lag behind ad spend by a few days, so short ranges look worse than they are.</div></div>`;
+  $('#t-prod').querySelectorAll('[data-pr]').forEach(b => b.onclick = () => { VIEW.prodRange = +b.dataset.pr; renderProd(); });
+}
+
+// ---------------- invoices ----------------
+function bookmarklet() {
+  const app = location.origin + location.pathname;
+  const code = `(async()=>{try{const t=localStorage.getItem('urop_token');const j=await fetch('/secure/api/v1/invoices/owner',{headers:{Authorization:'Bearer '+t}}).then(r=>r.json());const s=j.map(i=>({id:i.id,from:i.from,to:i.to,status:i.status,total:i.total,fee:i.totalGibliFee,adj:i.totalAdjustment,net:i.totalNet,monthly:i.monthlyFee,taux:i.taux,usdt:i.usdtRate,netUsdt:i.totalNetUsdt,orders:i.invoiceLines.filter(l=>l.type==='ORDER').map(l=>({id:l.order.id,ext:l.order.externalId,amount:l.amount,feeUsd:l.marge,city:(l.order.locality||{}).name,d:(l.order.deliveredAt||'').slice(0,10),items:l.order.orderLines.map(x=>[x.item.id,x.quantity])})),debits:i.invoiceLines.filter(l=>l.type!=='ORDER').map(l=>({amt:l.amount,oid:l.order&&l.order.id}))}));location.href=${JSON.stringify(app)}+'#inv='+encodeURIComponent(JSON.stringify(s))}catch(e){alert('Open seller.gibship.com and log in first. '+e.message)}})()`;
+  return 'javascript:' + encodeURIComponent(code);
+}
+function importInvoices(list) {
+  if (!Array.isArray(list)) throw new Error('Not an invoice list');
+  const map = new Map(INVOICES.map(i => [String(i.id), i]));
+  for (const i of list) if (i && i.id && i.from && i.to) map.set(String(i.id), i);
+  INVOICES = [...map.values()].sort((a, b) => a.from.localeCompare(b.from));
+  LS.set('pa_invoices', INVOICES);
+  // learn product costs from actual marketplace debits
+  for (const inv of list) {
+    const ords = new Map((inv.orders || []).map(o => [String(o.id), o]));
+    for (const d of inv.debits || []) {
+      const o = ords.get(String(d.oid)); if (!o || !o.items || o.items.length !== 1 || !inv.usdt) continue;
+      const [item, qty] = o.items[0]; const unit = Math.abs(d.amt) / inv.usdt / qty;
+      if (unit > 0 && unit < 100) { const k = String(item); S.costs[k] = Object.assign({ n: (S.costs[k] || {}).n || 'SKU ' + k }, S.costs[k] || {}, { c: Math.round(unit * 100) / 100 }); }
+    }
+    if (inv.usdt) S.usdtRate = inv.usdt; if (inv.taux) S.feeRate = inv.taux;
+  }
+  saveSettings();
+}
+function invCompare(inv) {
+  // estimate the same invoice from the synced orders
+  const invIdx = invoiceIndex();
+  const ids = new Set((inv.orders || []).map(o => String(o.id)));
+  const apiById = new Map((M.orders || []).map(o => [String(o.id), o]));
+  let est = { n: 0, rev: 0, fee: 0, cost: 0, net: 0 }, missing = [];
+  for (const io of inv.orders || []) {
+    const o = apiById.get(String(io.id));
+    const lines = o ? o.lines : (io.items || []).map(([sku, qty]) => ({ sku: String(sku), qty }));
+    const e = orderEcon(Object.assign({ id: io.id, price: io.amount, lines }, o || {}, { price: io.amount }), invIdx);
+    est.n++; est.rev += e.rev; est.fee += e.feeMru; est.cost += e.costUsd * (inv.usdt || S.usdtRate); est.net += e.payout;
+    if (!o) missing.push(io.ext || io.id);
+  }
+  // delivered in period per API but not on the invoice
+  const extra = (M.orders || []).filter(o => DELIVERED.has(String(o.status).toUpperCase()) && day(o.deliveredAt) >= inv.from && day(o.deliveredAt) <= inv.to && !ids.has(String(o.id)));
+  const period = sumDays(M, inv.from, inv.to);
+  return { est, missing, extra, period };
+}
+function renderInv() {
+  const rows = INVOICES.slice().sort((a, b) => b.from.localeCompare(a.from));
+  $('#t-inv').innerHTML = `
+  ${rows.map(inv => {
+    const c = invCompare(inv); const realProfit = (inv.netUsdt || 0) - c.period.ads - c.period.other;
+    const diff = (inv.netUsdt || 0) - c.est.net;
+    return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Invoice #${esc(inv.id)} <span class="chip">${esc(inv.status || '')}</span></h2><span class="sub">${inv.from} → ${inv.to}</span></div>
+    <div class="scroll"><table class="tbl" style="margin-top:8px"><tr><th></th><th>GibShip invoice</th><th>App estimate</th><th>Difference</th></tr>
+      <tr><td>Delivered orders</td><td>${(inv.orders || []).length}</td><td>${c.est.n}</td><td></td></tr>
+      <tr><td>Sales (MRU)</td><td>${fmt(inv.total, 0)}</td><td>${fmt(c.est.rev, 0)}</td><td class="${cls(c.est.rev - inv.total)}">${fmt(c.est.rev - inv.total, 0)}</td></tr>
+      <tr><td>Delivery fees (MRU)</td><td>${fmt(inv.fee, 0)}</td><td>${fmt(c.est.fee, 0)}</td><td>${fmt(c.est.fee - inv.fee, 0)}</td></tr>
+      <tr><td>Product cost (MRU)</td><td>${fmt(-(inv.adj || 0), 0)}</td><td>${fmt(c.est.cost, 0)}</td><td>${fmt(c.est.cost + (inv.adj || 0), 0)}</td></tr>
+      <tr><td>Net paid (MRU)</td><td>${fmt(inv.net, 0)}</td><td>${fmt(c.est.rev - c.est.fee - c.est.cost, 0)}</td><td></td></tr>
+      <tr class="tot"><td>Paid to you (USDT)</td><td>${usd(inv.netUsdt || 0)}</td><td>${usd(c.est.net)}</td><td class="${Math.abs(diff) > 1 ? 'warn' : ''}">${usd(diff)}</td></tr>
+      <tr><td>Rate MRU/USDT</td><td>${fmt(inv.usdt, 2)}</td><td>${fmt(S.usdtRate, 2)}</td><td></td></tr>
+    </table></div>
+    <div class="grid3" style="margin-top:10px">
+      <div><div class="sub">Meta ads in period</div><b>${usd(c.period.ads)}</b></div>
+      <div><div class="sub">Real profit for period</div><b class="${cls(realProfit)}">${usd(realProfit)}</b></div>
+      <div><div class="sub">Profit per order</div><b>${(inv.orders || []).length ? usd(realProfit / inv.orders.length) : '—'}</b></div>
+    </div>
+    ${c.extra.length ? `<div class="alert" style="margin-top:10px">${c.extra.length} order(s) show as delivered in this period but are not on this invoice: ${c.extra.map(o => esc(o.ext || o.id)).join(', ')}. Check they appear on the next invoice.</div>` : ''}
+    ${inv.monthly ? `<div class="sub" style="margin-top:6px">Monthly fee listed on the invoice: ${mru(inv.monthly)} (not deducted from this invoice's net).</div>` : ''}
+    </div>`;
+  }).join('') || '<div class="card">No invoices imported on this device yet.</div>'}
+  <div class="card"><h2>Import invoices from GibShip</h2>
+    <p class="sub" style="margin-top:0">GibShip doesn't share invoices through its API, so they come in with one tap from your GibShip session:</p>
+    <ol class="sub" style="padding-left:18px">
+      <li>Drag this button to your bookmarks bar (on phone: bookmark any page, then edit it and paste the link copied with "Copy link"): <a class="btn" id="bmk" href="#">⬇ GibShip → Profit</a> <button id="copyBmk">Copy link</button></li>
+      <li>Open <b>seller.gibship.com</b> (logged in) and tap that bookmark. This app opens with the invoices loaded.</li>
+    </ol>
+    <details><summary>Or paste invoice data</summary><textarea id="invPaste" placeholder='[{"id":2340,...}]'></textarea><button id="invPasteBtn" style="margin-top:6px">Import</button></details>
+    <p class="sub">Invoices are saved on this device only. Importing also updates product costs and exchange rates from the real invoice.</p>
+  </div>`;
+  const a = $('#bmk'); a.href = bookmarklet(); a.onclick = e => { e.preventDefault(); alert('Drag this button to your bookmarks bar instead of clicking it.'); };
+  $('#copyBmk').onclick = async () => { try { await navigator.clipboard.writeText(bookmarklet()); $('#copyBmk').textContent = 'Copied ✓'; } catch { prompt('Copy this link:', bookmarklet()); } };
+  $('#invPasteBtn').onclick = () => { try { importInvoices(JSON.parse($('#invPaste').value)); render(); } catch (e) { alert('Could not import: ' + e.message); } };
+}
+
+// ---------------- settings ----------------
+function renderSet() {
+  const costRows = Object.entries(S.costs).sort((a, b) => a[0].localeCompare(b[0]));
+  $('#t-set').innerHTML = `
+  <div class="card"><h2>Rates & fees</h2>
+    <div class="grid2">
+      <label class="f">MRU per USDT (payout & product cost)<input type="number" step="0.01" data-k="usdtRate" value="${S.usdtRate}"></label>
+      <label class="f">MRU per $ (delivery fee)<input type="number" step="0.01" data-k="feeRate" value="${S.feeRate}"></label>
+      <label class="f">Fee Nouakchott ($/delivered)<input type="number" step="0.1" data-k="feeNkc" value="${S.feeNkc}"></label>
+      <label class="f">Fee other cities ($/delivered)<input type="number" step="0.1" data-k="feeOther" value="${S.feeOther}"></label>
+      <label class="f">Fee when city unknown ($)<input type="number" step="0.1" data-k="feeDefault" value="${S.feeDefault}"></label>
+      <label class="f">Fee per returned order ($)<input type="number" step="0.1" data-k="feeReturn" value="${S.feeReturn}"></label>
+      <label class="f">Other daily expenses ($/day)<input type="number" step="0.1" data-k="dailyOther" value="${S.dailyOther}"></label>
+    </div>
+    <p class="sub">From your invoices: GibShip charges the delivery fee in $ (6 Nouakchott, 8 elsewhere) at 39.9 MRU/$, and pays out in USDT at their USDT rate (~45). Importing an invoice updates these rates.</p></div>
+  <div class="card"><h2>Product cost ($ per unit)</h2>
+    <div class="scroll"><table class="tbl"><tr><th>SKU</th><th>Name</th><th>Cost $</th><th></th></tr>
+    ${costRows.map(([k, v]) => `<tr><td>${esc(k)}</td><td><input data-cn="${esc(k)}" value="${esc(v.n || '')}" style="min-width:150px"></td><td><input type="number" step="0.01" data-cc="${esc(k)}" value="${v.c}" style="width:80px"></td><td><button data-cdel="${esc(k)}">✕</button></td></tr>`).join('')}
+    <tr><td><input id="newSku" placeholder="SKU" style="width:80px"></td><td><input id="newName" placeholder="Name"></td><td><input id="newCost" type="number" step="0.01" placeholder="0" style="width:80px"></td><td><button id="addCost">Add</button></td></tr></table></div>
+    <p class="sub">SKU = the product number in your stores and GibShip (e.g. 7235). Costs come from the GibShip marketplace price.</p></div>
+  <div class="card"><h2>Campaign → product</h2><p class="sub" style="margin-top:0">One per line: <code>word in campaign name=SKU</code>. Used to split ad spend per product.</p>
+    <textarea data-k="camp" style="min-height:160px">${esc(S.camp)}</textarea></div>
+  <div class="card"><h2>Ignore orders</h2><p class="sub" style="margin-top:0">GibShip order ids or your order numbers to leave out (test orders), separated by commas.</p>
+    <input data-k="exclude" value="${esc(S.exclude)}"></div>
+  <div class="card"><h2>This device</h2><div class="row">
+    <button id="resetSet">Reset settings</button><button id="clearInv">Delete imported invoices</button><button id="forget">Lock & forget password</button></div>
+    <p class="sub">Data source: GibShip API (orders) + Meta Marketing API (spend), refreshed every hour by GitHub Actions and encrypted with your password. ${DATA.meta && DATA.meta.accounts ? 'Ad accounts: ' + DATA.meta.accounts.map(a => esc(a.name)).join(', ') : ''}</p></div>`;
+  const T = $('#t-set');
+  T.querySelectorAll('[data-k]').forEach(i => i.onchange = () => { S[i.dataset.k] = i.type === 'number' ? Number(i.value) : i.value; saveSettings(); render(); VIEW.tab = 'set'; show('set'); });
+  T.querySelectorAll('[data-cc]').forEach(i => i.onchange = () => { S.costs[i.dataset.cc].c = Number(i.value); saveSettings(); render(); show('set'); });
+  T.querySelectorAll('[data-cn]').forEach(i => i.onchange = () => { S.costs[i.dataset.cn].n = i.value; saveSettings(); });
+  T.querySelectorAll('[data-cdel]').forEach(b => b.onclick = () => { delete S.costs[b.dataset.cdel]; saveSettings(); render(); show('set'); });
+  $('#addCost').onclick = () => { const k = $('#newSku').value.trim(); if (!k) return; S.costs[k] = { n: $('#newName').value.trim() || 'SKU ' + k, c: Number($('#newCost').value || 0) }; saveSettings(); render(); show('set'); };
+  $('#resetSet').onclick = () => { if (confirm('Reset all settings to defaults?')) { LS.del('pa_settings'); S = loadSettings(); render(); show('set'); } };
+  $('#clearInv').onclick = () => { if (confirm('Delete imported invoices from this device?')) { INVOICES = []; LS.del('pa_invoices'); render(); show('set'); } };
+  $('#forget').onclick = logout;
+}
+
+// ---------------- shell ----------------
+function show(t) {
+  VIEW.tab = t;
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  ['dash', 'days', 'prod', 'inv', 'set'].forEach(x => $('#t-' + x).classList.toggle('hide', x !== t));
+}
+function logout() { LS.del('pa_pw'); sessionStorage.removeItem('pa_pw'); DATA = null; $('#app').classList.add('hide'); $('#lock').classList.remove('hide'); $('#pw').value = ''; }
+async function tryUnlock(pw, remember, silent) {
+  $('#unlockBtn').disabled = true; $('#lockMsg').textContent = silent ? '' : 'Unlocking…';
+  try {
+    await unlock(pw, remember);
+    handleHashImport();
+    $('#lock').classList.add('hide'); $('#app').classList.remove('hide');
+    render(); show(VIEW.tab);
+  } catch (e) {
+    const wrong = e && (e.name === 'OperationError' || /decrypt/i.test(e.message || ''));
+    $('#lockMsg').textContent = wrong ? 'Wrong password.' : ('Could not load data: ' + (e.message || e));
+    if (silent) { LS.del('pa_pw'); $('#lockMsg').textContent = wrong ? 'Please enter your password.' : $('#lockMsg').textContent; }
+  } finally { $('#unlockBtn').disabled = false; }
+}
+function handleHashImport() {
+  const m = location.hash.match(/^#inv=(.+)$/);
+  if (!m) return;
+  try { const list = JSON.parse(decodeURIComponent(m[1])); importInvoices(list); VIEW.tab = 'inv'; setTimeout(() => alert('Imported ' + list.length + ' invoice(s) ✓'), 300); }
+  catch (e) { alert('Invoice import failed: ' + e.message); }
+  history.replaceState(null, '', location.pathname);
+}
+$('#unlockBtn').onclick = () => tryUnlock($('#pw').value, $('#remember').checked);
+$('#pw').onkeydown = e => { if (e.key === 'Enter') $('#unlockBtn').click(); };
+$('#logoutBtn').onclick = logout;
+$('#reloadBtn').onclick = async () => { const pw = LS.get('pa_pw', null) || sessionStorage.getItem('pa_pw'); if (pw) { $('#reloadBtn').textContent = '…'; await tryUnlock(pw, !!LS.get('pa_pw', null), true); $('#reloadBtn').textContent = '↻'; } };
+document.querySelectorAll('#nav button').forEach(b => b.onclick = () => { show(b.dataset.t); window.scrollTo(0, 0); });
+(function start() {
+  const pw = LS.get('pa_pw', null) || sessionStorage.getItem('pa_pw');
+  if (pw) tryUnlock(pw, !!LS.get('pa_pw', null), true);
+})();
+</script>
+</body>
+</html>

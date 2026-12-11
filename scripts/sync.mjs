@@ -1,0 +1,156 @@
+// Hourly sync: pulls GibShip orders + Meta ad spend, encrypts with APP_PASSWORD,
+// and writes site/data.enc.json. Runs inside GitHub Actions (secrets never leave GitHub).
+//
+// Env (GitHub secrets / variables):
+//   APP_PASSWORD     required  password that unlocks the app
+//   GIBSHIP_API_KEY  optional  gsk_live_... key with "orders:read"
+//   META_TOKEN       optional  Meta token with ads_read
+//   META_ACCOUNTS    optional  comma list of ad account ids (act_123,456); default = all accounts the token sees
+//   META_API_VERSION optional  default v26.0
+//   SINCE            optional  first day to load, default 2026-10-01
+import { webcrypto as crypto } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
+import { writeFileSync, mkdirSync } from 'node:fs';
+
+const env = process.env;
+const SINCE = env.SINCE || '2026-10-01';
+const TODAY = new Date().toISOString().slice(0, 10);
+const errors = [];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function getJSON(url, headers = {}, tries = 4) {
+  for (let i = 0; i < tries; i++) {
+    const r = await fetch(url, { headers });
+    if (r.status === 429 || r.status >= 500) {
+      const wait = Number(r.headers.get('retry-after')) || 5 * (i + 1);
+      await sleep(wait * 1000);
+      continue;
+    }
+    const text = await r.text();
+    let body;
+    try { body = JSON.parse(text); } catch { body = { raw: text.slice(0, 200) }; }
+    if (!r.ok) {
+      const msg = (body && (body.error?.message || body.error || body.message)) || r.statusText;
+      throw new Error(`HTTP ${r.status}: ${typeof msg === 'string' ? msg : JSON.stringify(msg)}`.slice(0, 300));
+    }
+    return body;
+  }
+  throw new Error('Too many retries');
+}
+
+// ---------- GibShip ----------
+const CITY_KEYS = /^(city|ville|locality|localite|zone|region|wilaya|town)$/i;
+function slimOrder(o) {
+  const out = {
+    id: o.id, ref: o.ref, ext: o.externalId, status: o.status, tenant: o.tenant,
+    price: o.price, deliveryPrice: o.deliveryPrice,
+    lines: (o.lines || []).map(l => ({ sku: String(l.sku ?? ''), qty: l.quantity, price: l.price })),
+    createdAt: o.createdAt, acceptedAt: o.acceptedAt, deliveredAt: o.deliveredAt,
+    returnedAt: o.returnedAt, updatedAt: o.updatedAt,
+  };
+  if (!out.lines.length && o.sku) out.lines = [{ sku: String(o.sku), qty: 1, price: o.price }];
+  for (const [k, v] of Object.entries(o)) {
+    if (CITY_KEYS.test(k) && v) out.city = typeof v === 'object' ? (v.name || v.nom || '') : String(v);
+  }
+  return out;
+}
+
+async function gibshipOrders() {
+  if (!env.GIBSHIP_API_KEY) { errors.push('GibShip: no API key set yet'); return []; }
+  const headers = { Authorization: `Bearer ${env.GIBSHIP_API_KEY}` };
+  const base = 'https://api-int.gibship.com/api/v1/orders';
+  const all = new Map();
+  let cursor = null, pages = 0;
+  do {
+    const q = new URLSearchParams({ updatedSince: `${SINCE}T00:00:00Z`, limit: '500' });
+    if (cursor) q.set('cursor', cursor);
+    const body = await getJSON(`${base}?${q}`, headers);
+    for (const o of body.orders || []) all.set(o.id, slimOrder(o));
+    cursor = body.nextCursor;
+    pages++;
+    if (pages > 200) break;
+    if (cursor) await sleep(1100); // stay under 60 req/min
+  } while (cursor);
+  return [...all.values()];
+}
+
+// ---------- Meta ----------
+async function metaSpend() {
+  if (!env.META_TOKEN) { errors.push('Meta: no token set yet'); return { accounts: [], rows: [] }; }
+  const v = env.META_API_VERSION || 'v26.0';
+  const G = `https://graph.facebook.com/${v}`;
+  const tok = `access_token=${encodeURIComponent(env.META_TOKEN)}`;
+  let accounts = [];
+  if (env.META_ACCOUNTS) {
+    for (const raw of env.META_ACCOUNTS.split(',').map(s => s.trim()).filter(Boolean)) {
+      const id = raw.startsWith('act_') ? raw : `act_${raw}`;
+      try {
+        const a = await getJSON(`${G}/${id}?fields=name,currency,timezone_name&${tok}`);
+        accounts.push({ id, name: a.name, currency: a.currency, tz: a.timezone_name });
+      } catch (e) { errors.push(`Meta account ${id}: ${e.message}`); }
+    }
+  } else {
+    let url = `${G}/me/adaccounts?fields=name,currency,timezone_name,amount_spent&limit=100&${tok}`;
+    while (url) {
+      const b = await getJSON(url);
+      for (const a of b.data || []) {
+        if (Number(a.amount_spent) > 0) accounts.push({ id: a.id, name: a.name, currency: a.currency, tz: a.timezone_name });
+      }
+      url = b.paging?.next || null;
+    }
+  }
+  const rows = [];
+  for (const acc of accounts) {
+    try {
+      const range = encodeURIComponent(JSON.stringify({ since: SINCE, until: TODAY }));
+      let url = `${G}/${acc.id}/insights?level=campaign&time_increment=1&time_range=${range}` +
+        `&fields=campaign_id,campaign_name,spend,impressions,inline_link_clicks,actions&limit=500&${tok}`;
+      while (url) {
+        const b = await getJSON(url);
+        for (const r of b.data || []) {
+          const purch = (r.actions || []).find(a => a.action_type === 'offsite_conversion.fb_pixel_purchase' || a.action_type === 'purchase');
+          rows.push({
+            d: r.date_start, acc: acc.id, cid: r.campaign_id, c: r.campaign_name,
+            spend: Number(r.spend || 0), imp: Number(r.impressions || 0),
+            clicks: Number(r.inline_link_clicks || 0), purch: purch ? Number(purch.value) : 0,
+          });
+        }
+        url = b.paging?.next || null;
+      }
+    } catch (e) { errors.push(`Meta insights ${acc.name || acc.id}: ${e.message}`); }
+  }
+  return { accounts, rows };
+}
+
+// ---------- encryption ----------
+export async function encrypt(obj, password, iter = 200000) {
+  const enc = new TextEncoder();
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const base = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: iter, hash: 'SHA-256' },
+    base, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+  const plain = gzipSync(Buffer.from(JSON.stringify(obj)));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain));
+  const b64 = u => Buffer.from(u).toString('base64');
+  return { v: 1, kdf: 'PBKDF2-SHA256', iter, salt: b64(salt), iv: b64(iv), gz: true, ct: b64(ct) };
+}
+
+async function main() {
+  if (!env.APP_PASSWORD || env.APP_PASSWORD.length < 8) {
+    throw new Error('APP_PASSWORD secret is missing or shorter than 8 characters');
+  }
+  let orders = [], meta = { accounts: [], rows: [] };
+  try { orders = await gibshipOrders(); } catch (e) { errors.push(`GibShip: ${e.message}`); }
+  try { meta = await metaSpend(); } catch (e) { errors.push(`Meta: ${e.message}`); }
+  const payload = { syncedAt: new Date().toISOString(), since: SINCE, orders, meta, errors };
+  const out = await encrypt(payload, env.APP_PASSWORD);
+  mkdirSync('site', { recursive: true });
+  writeFileSync('site/data.enc.json', JSON.stringify(out));
+  console.log(`orders=${orders.length} metaRows=${meta.rows.length} accounts=${meta.accounts.length} errors=${errors.length}`);
+  for (const e of errors) console.log('WARN', e.replace(/access_token=[^&\s]+/g, 'access_token=***'));
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main().catch(e => { console.error(e.message); process.exit(1); });
+}
