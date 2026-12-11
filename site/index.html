@@ -136,7 +136,7 @@ let SYNCED = null;  // product list managed in the repo (config/products.json), 
 let S = loadSettings();
 let DATA = null;        // decrypted payload
 let INVOICES = LS.get('pa_invoices', []);
-let VIEW = { tab: 'dash', range: 30, prodRange: 7, page: 0, per: 10, cur: LS.get('pa_cur', 'USD') };
+let VIEW = { tab: 'dash', range: 30, prodRange: 0, page: 0, per: 10, cur: LS.get('pa_cur', 'USD') };
 
 function loadSettings() {
   const local = LS.get('pa_settings', {}) || {};
@@ -251,13 +251,13 @@ function build() {
   const ensure = d => byDay[d] || (byDay[d] = { d, delivered: 0, units: 0, rev: 0, feeUsd: 0, costUsd: 0, payout: 0, returned: 0, retFee: 0, ads: 0, other: S.dailyOther || 0, created: 0, orders: [], camps: {} });
   const unknownSkus = new Set();
   const prod = {};    // sku -> per-day stats
-  const P = (sku, d) => { const p = prod[sku] || (prod[sku] = {}); return p[d] || (p[d] = { delivered: 0, units: 0, payout: 0, ads: 0, created: 0, purch: 0, b: {} }); };
+  const P = (sku, d) => { const p = prod[sku] || (prod[sku] = {}); return p[d] || (p[d] = { delivered: 0, units: 0, payout: 0, ads: 0, created: 0, purch: 0, conf: 0, lost: 0, open: 0, b: {} }); };
   for (const o of orders) {
     const st = String(o.status || '').toUpperCase();
     const created = day(o.createdAt);
     if (created) { ensure(created).created++; }
     const e = orderEcon(o, invIdx);
-    if (created) P(e.mainSku, created).created++;
+    if (created) { const pc = P(e.mainSku, created); pc.created++; if (DELIVERED.has(st) || RETURNED.has(st) || PIPE.has(st)) pc.conf++; else if (LOST.has(st)) pc.lost++; else pc.open++; }
     if (DELIVERED.has(st) && o.deliveredAt) {
       const d = day(o.deliveredAt), r = ensure(d);
       r.delivered++; r.rev += e.rev; r.feeUsd += e.feeUsd; r.costUsd += e.costUsd; r.payout += e.payout;
@@ -432,17 +432,17 @@ function dayDetail(d) {
 }
 
 function renderProd() {
-  const T = todayStr(0), from = todayStr(-(VIEW.prodRange - 1));
+  const T = todayStr(0), from = VIEW.prodRange ? todayStr(-(VIEW.prodRange - 1)) : '2000-01-01';
   const list = Object.entries(M.prod).map(([sku, days]) => {
-    const t = { delivered: 0, units: 0, payout: 0, ads: 0, created: 0, purch: 0 }; t.b = {};
+    const t = { delivered: 0, units: 0, payout: 0, ads: 0, created: 0, purch: 0, conf: 0, lost: 0, open: 0 }; t.b = {};
     for (const [d, v] of Object.entries(days)) if (d >= from && d <= T) { for (const k in t) if (k !== 'b') t[k] += v[k] || 0; for (const [q, n] of Object.entries(v.b || {})) t.b[q] = (t.b[q] || 0) + n; }
     t.profit = t.payout - t.ads; return [sku, t];
   }).filter(([, t]) => t.delivered || t.ads || t.created).sort((a, b) => b[1].profit - a[1].profit);
   $('#t-prod').innerHTML = `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Per product</h2>
-  <div class="seg">${[7, 14, 30].map(n => `<button data-pr="${n}" class="${VIEW.prodRange === n ? 'on' : ''}">${n}d</button>`).join('')}</div></div>
-  <div class="scroll"><table class="tbl"><tr><th>Product</th><th>Orders in</th><th>Delivered</th><th>1 pc</th><th>2 pcs</th><th>3 pcs</th><th>4+</th><th>Units</th><th>Payout $</th><th>Ads $</th><th>Profit $</th><th>Ads / deliv.</th></tr>
-  ${list.map(([sku, t]) => `<tr><td>${esc(prodName(sku))}</td><td>${t.created}</td><td><b>${t.delivered}</b></td>${[1, 2, 3].map(q => `<td>${t.b[q] || '·'}</td>`).join('')}<td>${Object.entries(t.b).filter(([q]) => +q >= 4).reduce((a, [, n]) => a + n, 0) || '·'}</td><td>${t.units}</td><td>${fmt(t.payout)}</td><td>${fmt(t.ads)}</td><td class="${cls(t.profit)}"><b>${fmt(t.profit)}</b></td><td>${t.delivered ? usd(t.ads / t.delivered) : '—'}</td></tr>`).join('') || '<tr><td colspan=12>No data in this range</td></tr>'}
-  </table></div><div class="sub" style="margin-top:6px">1 pc / 2 pcs / 3 pcs = how many delivered orders were each bundle size. Ad spend is matched to products by campaign name (Settings → Campaigns). Delivered orders lag behind ad spend by a few days, so short ranges look worse than they are.</div></div>`;
+  <div class="seg">${[[7, '7d'], [14, '14d'], [30, '30d'], [0, 'All']].map(([n, l]) => `<button data-pr="${n}" class="${VIEW.prodRange === n ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+  <div class="scroll"><table class="tbl"><tr><th>Product</th><th>Orders in</th><th>Confirmed</th><th>Cancelled</th><th>Pending</th><th>Delivered</th><th>1 pc</th><th>2 pcs</th><th>3 pcs</th><th>4+</th><th>Units</th><th>Payout $</th><th>Ads $</th><th>Profit $</th><th>Ads / order</th><th>Ads / deliv.</th></tr>
+  ${list.map(([sku, t]) => `<tr><td>${esc(prodName(sku))}</td><td>${t.created}</td><td>${t.conf} <span class="mut">${pct(t.conf, t.created)}</span></td><td>${t.lost}</td><td>${t.open}</td><td><b>${t.delivered}</b></td>${[1, 2, 3].map(q => `<td>${t.b[q] || '·'}</td>`).join('')}<td>${Object.entries(t.b).filter(([q]) => +q >= 4).reduce((a, [, n]) => a + n, 0) || '·'}</td><td>${t.units}</td><td>${fmt(t.payout)}</td><td>${fmt(t.ads)}</td><td class="${cls(t.profit)}"><b>${fmt(t.profit)}</b></td><td>${t.created ? usd(t.ads / t.created) : '—'}</td><td>${t.delivered ? usd(t.ads / t.delivered) : '—'}</td></tr>`).join('') || '<tr><td colspan=16>No data in this range</td></tr>'}
+  </table></div><div class="sub" style="margin-top:6px">Orders in / Confirmed / Cancelled / Pending count orders created in the range (Pending = waiting, to call back, backlog). Delivered, bundles and payout count by delivery day. 1 pc / 2 pcs / 3 pcs = how many delivered orders were each bundle size. Ad spend is matched to products by campaign name (Settings → Campaigns). Delivered orders lag behind ad spend by a few days, so short ranges look worse than they are.</div></div>`;
   $('#t-prod').querySelectorAll('[data-pr]').forEach(b => b.onclick = () => { VIEW.prodRange = +b.dataset.pr; renderProd(); });
 }
 
