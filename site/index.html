@@ -147,7 +147,7 @@ const LS = {
 let S = loadSettings();
 let DATA = null;        // decrypted payload
 let INVOICES = LS.get('pa_invoices', []);
-let VIEW = { tab: 'dash', range: 30, prodRange: 7, page: 0, per: 10 };
+let VIEW = { tab: 'dash', range: 30, prodRange: 7, page: 0, per: 10, cur: LS.get('pa_cur', 'USD') };
 
 function loadSettings() {
   const s = Object.assign({}, DEFAULTS, LS.get('pa_settings', {}));
@@ -369,6 +369,19 @@ function wireBars() {
 const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
 function addDay(d, n) { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
 
+// money columns in the chosen currency; both views add up: sales − fees − products = payout
+function money(r) {
+  const R = S.usdtRate, F = S.feeRate, mru = VIEW.cur === 'MRU';
+  const k = mru ? R : 1;
+  return {
+    sales: mru ? r.rev : r.rev / R,
+    fees: mru ? r.feeUsd * F : r.feeUsd * F / R,
+    products: r.costUsd * k, payout: r.payout * k, ads: r.ads * k, profit: r.profit * k
+  };
+}
+const fm = n => fmt(n, VIEW.cur === 'MRU' ? 0 : 2);
+const curSeg = () => `<div class="seg">${['USD', 'MRU'].map(c => `<button data-cur="${c}" class="${VIEW.cur === c ? 'on' : ''}">${c === 'USD' ? '$ USDT' : 'MRU'}</button>`).join('')}</div>`;
+function wireCur(root, redraw) { root.querySelectorAll('[data-cur]').forEach(b => b.onclick = () => { VIEW.cur = b.dataset.cur; LS.set('pa_cur', VIEW.cur); redraw(); }); }
 function renderDays() {
   const T = todayStr(0), from = todayStr(-(VIEW.range - 1));
   const rows = dateList(from, T).reverse().map(d => M.byDay[d] || { d, delivered: 0, rev: 0, feeUsd: 0, costUsd: 0, payout: 0, ads: 0, retFee: 0, other: S.dailyOther || 0, profit: -(S.dailyOther || 0), orders: [], camps: {} });
@@ -382,28 +395,32 @@ function renderDays() {
     ${Array.from({ length: pages }, (_, i) => `<button data-pg="${i}" class="${i === VIEW.page ? 'pri' : ''}" style="min-width:36px">${i + 1}</button>`).join('')}
     <button data-pg="next" ${VIEW.page >= pages - 1 ? 'disabled' : ''}>›</button>
     <select id="perSel" style="width:auto;padding:6px">${[7, 10, 15, 31].map(n => `<option value="${n}" ${n === VIEW.per ? 'selected' : ''}>${n} / page</option>`).join('')}</select></div></div>` : `<div class="row" style="justify-content:flex-end;margin-top:10px"><select id="perSel" style="width:auto;padding:6px">${[7, 10, 15, 31].map(n => `<option value="${n}" ${n === VIEW.per ? 'selected' : ''}>${n} / page</option>`).join('')}</select></div>`;
+  const u = VIEW.cur === 'MRU' ? 'MRU' : '$';
+  const line = (r, label, b) => { const m = money(r); return `<td>${m ? fm(m.sales) : ''}</td><td>${fm(m.fees)}</td><td>${fm(m.products)}</td><td>${fm(m.payout)}</td><td>${fm(m.ads)}</td><td class="${cls(m.profit)}"><b>${fm(m.profit)}</b></td><td>${r.ads ? fmt(r.payout / r.ads, 1) + 'x' : '—'}</td>`; };
   $('#t-days').innerHTML = `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Daily profit</h2>
-   <div class="seg">${[7, 14, 30, 60].map(n => `<button data-r="${n}" class="${VIEW.range === n ? 'on' : ''}">${n}d</button>`).join('')}</div></div>
-  <div class="scroll"><table class="tbl"><tr><th>Day</th><th>Deliv.</th><th>Sales MRU</th><th>Fees $</th><th>Products $</th><th>Payout $</th><th>Ads $</th><th>Profit $</th><th>ROI</th></tr>
-  ${pageRows.map(r => `<tr class="click" data-d="${r.d}"><td>${r.d.slice(5)}</td><td>${r.delivered}</td><td>${fmt(r.rev, 0)}</td><td>${fmt(r.feeUsd)}</td><td>${fmt(r.costUsd)}</td><td>${fmt(r.payout)}</td><td>${fmt(r.ads)}</td><td class="${cls(r.profit)}"><b>${fmt(r.profit)}</b></td><td>${r.ads ? fmt(r.payout / r.ads, 1) + 'x' : '—'}</td></tr>`).join('')}
-  <tr class="tot"><td>Total ${VIEW.range}d</td><td>${tot.delivered}</td><td>${fmt(tot.rev, 0)}</td><td>${fmt(tot.feeUsd)}</td><td>${fmt(tot.costUsd)}</td><td>${fmt(tot.payout)}</td><td>${fmt(tot.ads)}</td><td class="${cls(tot.profit)}">${fmt(tot.profit)}</td><td>${tot.ads ? fmt(tot.payout / tot.ads, 1) + 'x' : '—'}</td></tr></table></div>
+   <div class="row" style="gap:6px">${curSeg()}<div class="seg">${[7, 14, 30, 60].map(n => `<button data-r="${n}" class="${VIEW.range === n ? 'on' : ''}">${n}d</button>`).join('')}</div></div></div>
+  <div class="scroll"><table class="tbl"><tr><th>Day</th><th>Deliv.</th><th>Sales ${u}</th><th>Fees ${u}</th><th>Products ${u}</th><th>Payout ${u}</th><th>Ads ${u}</th><th>Profit ${u}</th><th>ROI</th></tr>
+  ${pageRows.map(r => `<tr class="click" data-d="${r.d}"><td>${r.d.slice(5)}</td><td>${r.delivered}</td>${line(r)}</tr>`).join('')}
+  <tr class="tot"><td>Total ${VIEW.range}d</td><td>${tot.delivered}</td>${line(tot)}</tr></table></div>
   ${pager}
-  <div class="sub" style="margin-top:6px">Tap a day for its orders and ad spend. ROI = payout ÷ ad spend (above 1x = ads paid for themselves).</div></div>
+  <div class="sub" style="margin-top:6px">Tap a day for its orders and ad spend. ROI = payout ÷ ad spend (above 1x = ads paid for themselves).
+  ${VIEW.cur === 'USD' ? `<br>All amounts in USDT at GibShip's rate (${fmt(S.usdtRate)} MRU). Fees are what they really cost you in USDT: GibShip bills $${S.feeNkc}/$${S.feeOther} at ${fmt(S.feeRate, 1)} MRU/$, so a $6.5 fee comes to about $${fmt(6.5 * S.feeRate / S.usdtRate)}.` : `<br>Amounts in MRU. Ads converted at GibShip's rate (${fmt(S.usdtRate)} MRU per $).`}</div></div>
   <div id="dayDetail"></div>`;
   $('#t-days').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { VIEW.range = +b.dataset.r; VIEW.page = 0; renderDays(); });
+  wireCur($('#t-days'), renderDays);
   $('#t-days').querySelectorAll('[data-pg]').forEach(b => b.onclick = () => { const v = b.dataset.pg; VIEW.page = v === 'prev' ? VIEW.page - 1 : v === 'next' ? VIEW.page + 1 : +v; renderDays(); });
   const ps = $('#perSel'); if (ps) ps.onchange = () => { VIEW.per = +ps.value; VIEW.page = 0; renderDays(); };
   $('#t-days').querySelectorAll('tr[data-d]').forEach(tr => tr.onclick = () => dayDetail(tr.dataset.d));
 }
 function dayDetail(d) {
-  const r = M.byDay[d]; const el = $('#dayDetail');
+  const r = M.byDay[d]; const el = $('#dayDetail'); const u = VIEW.cur === 'MRU' ? 'MRU' : '$';
   if (!r) { el.innerHTML = `<div class="card">Nothing on ${d}.</div>`; return; }
   el.innerHTML = `<div class="card"><h2>${d}</h2>
-  <div class="scroll"><table class="tbl"><tr><th>Order</th><th>Products</th><th>City</th><th>Sale MRU</th><th>Fee $</th><th>Cost $</th><th>Payout $</th></tr>
-  ${r.orders.map(({ o, e }) => `<tr><td>${esc(o.ext || o.id)}</td><td>${e.lines.map(l => esc(prodName(l.sku)) + ' ×' + l.qty).join(', ')}</td><td>${esc(e.city || '?')}</td><td>${fmt(e.rev, 0)}</td><td>${fmt(e.feeUsd)}</td><td>${fmt(e.costUsd)}</td><td>${fmt(e.payout)}</td></tr>`).join('') || '<tr><td colspan=7>No delivered orders</td></tr>'}
+  <div class="scroll"><table class="tbl"><tr><th>Order</th><th>Products</th><th>City</th><th>Sale ${u}</th><th>Fee ${u}</th><th>Cost ${u}</th><th>Payout ${u}</th></tr>
+  ${r.orders.map(({ o, e }) => { const m = money({ rev: e.rev, feeUsd: e.feeUsd, costUsd: e.costUsd, payout: e.payout, ads: 0, profit: 0 }); return `<tr><td>${esc(o.ext || o.id)}</td><td>${e.lines.map(l => esc(prodName(l.sku)) + ' ×' + l.qty).join(', ')}</td><td>${esc(e.city || '?')}</td><td>${fm(m.sales)}</td><td>${fm(m.fees)}</td><td>${fm(m.products)}</td><td>${fm(m.payout)}</td></tr>`; }).join('') || '<tr><td colspan=7>No delivered orders</td></tr>'}
   </table></div>
   <h2 style="margin-top:14px">Ad spend</h2>
-  <table class="tbl">${Object.entries(r.camps).sort((a, b) => b[1] - a[1]).map(([c, s]) => `<tr><td>${esc(c)}</td><td>${usd(s)}</td></tr>`).join('') || '<tr><td>No ad spend</td></tr>'}</table></div>`;
+  <table class="tbl">${Object.entries(r.camps).sort((a, b) => b[1] - a[1]).map(([c, s]) => `<tr><td>${esc(c)}</td><td>${fm(s * (VIEW.cur === 'MRU' ? S.usdtRate : 1))} ${u}</td></tr>`).join('') || '<tr><td>No ad spend</td></tr>'}</table></div>`;
   el.scrollIntoView({ behavior: 'smooth' });
 }
 
