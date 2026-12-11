@@ -29,7 +29,8 @@ nav button.on{color:var(--acc);font-weight:700;background:var(--chip)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
 .card h2{font-size:15px;margin:0 0 10px}
 .kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:12px}
-@media (min-width:700px){.kpis{grid-template-columns:repeat(4,1fr)}}
+@media (min-width:700px){.kpis{grid-template-columns:repeat(5,1fr)}}
+@media (max-width:699px){.kpis .kpi:last-child{grid-column:1/-1}}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
 .kpi .l{font-size:12px;color:var(--mut)}
 .kpi .v{font-size:22px;font-weight:750;margin:2px 0}
@@ -320,6 +321,8 @@ function renderDash() {
   const T = todayStr(0), Y = todayStr(-1);
   const mStart = T.slice(0, 8) + '01';
   const t = sumDays(M, T, T), y = sumDays(M, Y, Y), w = sumDays(M, todayStr(-6), T), mo = sumDays(M, mStart, T);
+  const active = Object.values(M.byDay).filter(r => r.delivered || r.ads).map(r => r.d).sort();
+  const allFrom = active[0] || T, all = sumDays(M, allFrom, T);
   const r7 = rates(M, todayStr(-13), todayStr(-4));
   const last = INVOICES.slice().sort((a, b) => b.to.localeCompare(a.to))[0];
   const openFrom = last ? addDay(last.to, 1) : (DATA.since || mStart);
@@ -327,7 +330,7 @@ function renderDash() {
   const days = dateList(todayStr(-13), T).map(d => M.byDay[d] ? M.byDay[d].profit : -(S.dailyOther || 0));
   const max = Math.max(1, ...days.map(Math.abs));
   $('#t-dash').innerHTML = `
-  <div class="kpis">${kpi('Today', t)}${kpi('Yesterday', y)}${kpi('Last 7 days', w)}${kpi('This month', mo)}</div>
+  <div class="kpis">${kpi('Today', t)}${kpi('Yesterday', y)}${kpi('Last 7 days', w)}${kpi('This month', mo)}${kpi('All time <span class="mut">(since ' + allFrom.slice(5).replace('-', '/') + ')</span>', all)}</div>
   <div class="card"><h2>Profit per day (last 14 days)</h2>
     <div class="bars" id="bars">${days.map((v, i) => `<div data-i="${i}" style="height:${Math.max(3, Math.abs(v) / max * 100)}%;background:${v >= 0 ? 'var(--good)' : 'var(--bad)'}"><span>${dateList(todayStr(-13), T)[i].slice(8)}</span></div>`).join('')}<div id="tip" class="tip hide"></div></div>
     <div style="height:18px"></div><div class="sub">Hover or tap a bar for details · click it to open that day.</div></div>
