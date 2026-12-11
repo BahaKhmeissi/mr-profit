@@ -1,31 +1,98 @@
 {
   "_note": "Edited by Claude when a new product is added. cost = GibShip marketplace price in $ per unit. listing = GibShip marketplace listing id (the number in MKP-xxxx-243106).",
   "products": {
-    "7214": { "name": "Green tea mask",          "cost": 1, "listing": "6997" },
-    "7247": { "name": "Gold peel-off mask",      "cost": 2, "listing": "7000" },
-    "7242": { "name": "Sadwir licorice mask",    "cost": 2, "listing": "7002" },
-    "7225": { "name": "Prostate cream",          "cost": 2, "listing": "6697" },
-    "7226": { "name": "Back posture belt",       "cost": 3, "listing": "6705" },
-    "7235": { "name": "Hand siphon pump",        "cost": 2, "listing": "7051" },
-    "7246": { "name": "3-in-1 cable",            "cost": 3, "listing": "6717" },
-    "7243": { "name": "Travel organizer 7pcs",   "cost": 3, "listing": "7028" },
-    "7229": { "name": "Glass crack repair",      "cost": 1, "listing": "7031" },
-    "7228": { "name": "Stain remover spray",     "cost": 2, "listing": "7188" },
-    "7234": { "name": "Men shaper vest",         "cost": 2, "listing": "7032" },
-    "7236": { "name": "Hair removal device",     "cost": 2, "listing": "6994" },
-    "7232": { "name": "Pulse oximeter",          "cost": 2, "listing": "7025" }
+    "7214": {
+      "name": "Green tea mask",
+      "cost": 1,
+      "listing": "6997"
+    },
+    "7247": {
+      "name": "Gold peel-off mask",
+      "cost": 2,
+      "listing": "7000"
+    },
+    "7242": {
+      "name": "Sadwir licorice mask",
+      "cost": 2,
+      "listing": "7002"
+    },
+    "7225": {
+      "name": "Prostate cream",
+      "cost": 2,
+      "listing": "6697"
+    },
+    "7226": {
+      "name": "Back posture belt",
+      "cost": 3,
+      "listing": "6705"
+    },
+    "7235": {
+      "name": "Hand siphon pump",
+      "cost": 2,
+      "listing": "7051"
+    },
+    "7246": {
+      "name": "3-in-1 cable",
+      "cost": 3,
+      "listing": "6717"
+    },
+    "7243": {
+      "name": "Travel organizer 7pcs",
+      "cost": 3,
+      "listing": "7028"
+    },
+    "7229": {
+      "name": "Glass crack repair",
+      "cost": 1,
+      "listing": "7031"
+    },
+    "7228": {
+      "name": "Stain remover spray",
+      "cost": 2,
+      "listing": "7188"
+    },
+    "7234": {
+      "name": "Men shaper vest",
+      "cost": 2,
+      "listing": "7032"
+    },
+    "7236": {
+      "name": "Hair removal device",
+      "cost": 2,
+      "listing": "6994"
+    },
+    "7232": {
+      "name": "Pulse oximeter",
+      "cost": 2,
+      "listing": "7025"
+    },
+    "7252": {
+      "name": "Psoriasis & eczema spray",
+      "cost": 2.5,
+      "listing": "7061"
+    }
   },
   "campaigns": {
-    "hand pump": "7235", "pump": "7235",
+    "hand pump": "7235",
+    "pump": "7235",
     "green tea": "7214",
-    "gold": "7247", "peel": "7247",
-    "cable": "7246", "3 in 1": "7246",
+    "gold": "7247",
+    "peel": "7247",
+    "cable": "7246",
+    "3 in 1": "7246",
     "travel": "7243",
     "glass": "7229",
-    "stain": "7228", "sain": "7228",
-    "sadwir": "7242", "licorice": "7242",
+    "stain": "7228",
+    "sain": "7228",
+    "sadwir": "7242",
+    "licorice": "7242",
     "back belt": "7226",
     "prostate": "7225",
-    "dictamini": "DICT", "dictamni": "DICT"
+    "dictamini": "DICT",
+    "dictamni": "DICT",
+    "psoriasis": "7252",
+    "eczema": "7252",
+    "spray": "7252",
+    "صدفية": "7252"
   }
 }
