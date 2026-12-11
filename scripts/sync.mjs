@@ -10,7 +10,7 @@
 //   SINCE            optional  first day to load, default 2026-10-01
 import { webcrypto as crypto } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 
 const env = process.env;
 const SINCE = env.SINCE || '2026-10-01';
@@ -143,7 +143,10 @@ async function main() {
   let orders = [], meta = { accounts: [], rows: [] };
   try { orders = await gibshipOrders(); } catch (e) { errors.push(`GibShip: ${e.message}`); }
   try { meta = await metaSpend(); } catch (e) { errors.push(`Meta: ${e.message}`); }
-  const payload = { syncedAt: new Date().toISOString(), since: SINCE, orders, meta, errors };
+  let config = null;
+  try { if (existsSync('config/products.json')) config = JSON.parse(readFileSync('config/products.json', 'utf8')); }
+  catch (e) { errors.push('config/products.json is not valid JSON: ' + e.message); }
+  const payload = { syncedAt: new Date().toISOString(), since: SINCE, orders, meta, errors, config };
   const out = await encrypt(payload, env.APP_PASSWORD);
   mkdirSync('site', { recursive: true });
   writeFileSync('site/data.enc.json', JSON.stringify(out));

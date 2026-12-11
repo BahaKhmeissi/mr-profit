@@ -118,20 +118,7 @@ const DEFAULTS = {
   feeReturn: 0,          // $ charged per returned order (0 = not charged)
   dailyOther: 0,         // $ other daily expenses (tools, salaries...)
   monthlyFeeMru: 0,      // GibShip monthly fee in MRU (0 = ignore)
-  // product cost in $ per unit (GibShip marketplace price), keyed by GibShip item id (= store SKU)
-  costs: {
-    '7214': { n: 'Green tea mask', c: 1 },   '7247': { n: 'Gold peel-off mask', c: 2 },
-    '7242': { n: 'Sadwir licorice mask', c: 2 }, '7225': { n: 'Prostate cream', c: 2 },
-    '7226': { n: 'Back posture belt', c: 3 }, '7235': { n: 'Hand siphon pump', c: 2 },
-    '7246': { n: '3-in-1 cable', c: 3 },     '7243': { n: 'Travel organizer 7pcs', c: 3 },
-    '7229': { n: 'Glass crack repair', c: 1 }, '7228': { n: 'Stain remover spray', c: 2 },
-    '7234': { n: 'Men shaper vest', c: 2 },   '7236': { n: 'Hair removal device', c: 2 },
-    '7232': { n: 'Pulse oximeter', c: 2 }
-  },
-  // GibShip marketplace listing id -> item id (for SKUs like MKP-7051-243106)
-  listing: { '6997':'7214','7000':'7247','7002':'7242','6697':'7225','6705':'7226','7051':'7235','6717':'7246','7028':'7243','7031':'7229','7188':'7228','7032':'7234','6994':'7236','7025':'7232' },
-  // campaign name keyword -> SKU (to split ad spend per product)
-  camp: 'hand pump=7235\npump=7235\ngreen tea=7214\ngold=7247\npeel=7247\ncable=7246\n3 in 1=7246\ntravel=7243\nglass=7229\nstain=7228\nsain=7228\nsadwir=7242\nlicorice=7242\nback belt=7226\nprostate=7225\ndictamini=DICT\ndictamni=DICT',
+  costs: {}, listing: {}, camp: '',
   exclude: ''            // GibShip order ids or external ids to ignore (tests), comma separated
 };
 const DELIVERED = new Set(['DELIVERED']);
@@ -145,18 +132,32 @@ const LS = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
   del(k) { try { localStorage.removeItem(k); } catch {} }
 };
+let SYNCED = null;  // product list managed in the repo (config/products.json), same on every device
 let S = loadSettings();
 let DATA = null;        // decrypted payload
 let INVOICES = LS.get('pa_invoices', []);
 let VIEW = { tab: 'dash', range: 30, prodRange: 7, page: 0, per: 10, cur: LS.get('pa_cur', 'USD') };
 
 function loadSettings() {
-  const s = Object.assign({}, DEFAULTS, LS.get('pa_settings', {}));
-  s.costs = Object.assign({}, DEFAULTS.costs, (LS.get('pa_settings', {}) || {}).costs || {});
-  s.listing = Object.assign({}, DEFAULTS.listing, (LS.get('pa_settings', {}) || {}).listing || {});
+  const local = LS.get('pa_settings', {}) || {};
+  const s = Object.assign({}, DEFAULTS, local);
+  s.costs = Object.assign({}, local.costs || {});
+  s.listing = Object.assign({}, local.listing || {});
+  if (SYNCED) {
+    for (const [sku, p] of Object.entries(SYNCED.products || {})) {
+      s.costs[sku] = { n: p.name, c: p.cost, synced: true };
+      if (p.listing) s.listing[String(p.listing)] = sku;
+    }
+    s.camp = Object.entries(SYNCED.campaigns || {}).map(([k, v]) => k + '=' + v).join('\n') + (local.campExtra ? '\n' + local.campExtra : '');
+  }
   return s;
 }
-function saveSettings() { LS.set('pa_settings', S); }
+function saveSettings() {
+  const out = Object.assign({}, S);
+  out.costs = Object.fromEntries(Object.entries(S.costs).filter(([, v]) => !v.synced));
+  delete out.camp; out.listing = {};
+  LS.set('pa_settings', out);
+}
 
 // ---------------- crypto ----------------
 const b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -183,6 +184,7 @@ async function unlock(pw, remember) {
   const box = await fetchBox();
   const data = await decrypt(box, pw);
   DATA = data;
+  SYNCED = data.config || null; S = loadSettings();
   if (remember) LS.set('pa_pw', pw); else { LS.del('pa_pw'); sessionStorage.setItem('pa_pw', pw); }
   return data;
 }
@@ -462,7 +464,7 @@ function importInvoices(list) {
     for (const d of inv.debits || []) {
       const o = ords.get(String(d.oid)); if (!o || !o.items || o.items.length !== 1 || !inv.usdt) continue;
       const [item, qty] = o.items[0]; const unit = Math.abs(d.amt) / inv.usdt / qty;
-      if (unit > 0 && unit < 100) { const k = String(item); S.costs[k] = Object.assign({ n: (S.costs[k] || {}).n || 'SKU ' + k }, S.costs[k] || {}, { c: Math.round(unit * 2) / 2 }); }
+      if (unit > 0 && unit < 100 && !(S.costs[String(item)] || {}).synced) { const k = String(item); S.costs[k] = Object.assign({ n: (S.costs[k] || {}).n || 'SKU ' + k }, S.costs[k] || {}, { c: Math.round(unit * 2) / 2 }); }
     }
     if (inv.usdt) S.usdtRate = inv.usdt; if (inv.taux) S.feeRate = inv.taux;
   }
@@ -544,23 +546,26 @@ function renderSet() {
     <p class="sub">From your invoices: GibShip charges the delivery fee in $ (6 Nouakchott, 8 elsewhere) at 39.9 MRU/$, and pays out in USDT at their USDT rate (~45). Importing an invoice updates these rates.</p></div>
   <div class="card"><h2>Product cost ($ per unit)</h2>
     <div class="scroll"><table class="tbl"><tr><th>SKU</th><th>Name</th><th>Cost $</th><th></th></tr>
-    ${costRows.map(([k, v]) => `<tr><td>${esc(k)}</td><td><input data-cn="${esc(k)}" value="${esc(v.n || '')}" style="min-width:150px"></td><td><input type="number" step="0.01" data-cc="${esc(k)}" value="${v.c}" style="width:80px"></td><td><button data-cdel="${esc(k)}">✕</button></td></tr>`).join('')}
+    ${costRows.map(([k, v]) => v.synced
+      ? `<tr><td>${esc(k)}</td><td>${esc(v.n || '')}</td><td>$${fmt(v.c)}</td><td><span class="chip">all devices</span></td></tr>`
+      : `<tr><td>${esc(k)}</td><td><input data-cn="${esc(k)}" value="${esc(v.n || '')}" style="min-width:150px"></td><td><input type="number" step="0.01" data-cc="${esc(k)}" value="${v.c}" style="width:80px"></td><td><button data-cdel="${esc(k)}">✕</button></td></tr>`).join('')}
     <tr><td><input id="newSku" placeholder="SKU" style="width:80px"></td><td><input id="newName" placeholder="Name"></td><td><input id="newCost" type="number" step="0.01" placeholder="0" style="width:80px"></td><td><button id="addCost">Add</button></td></tr></table></div>
-    <p class="sub">SKU = the product number in your stores and GibShip (e.g. 7235). Costs come from the GibShip marketplace price.</p></div>
-  <div class="card"><h2>Campaign → product</h2><p class="sub" style="margin-top:0">One per line: <code>word in campaign name=SKU</code>. Used to split ad spend per product.</p>
-    <textarea data-k="camp" style="min-height:160px">${esc(S.camp)}</textarea></div>
+    <p class="sub">Products marked "all devices" are managed for you: send Claude the SKU of a new product and it's added everywhere. You can still add a quick temporary cost here (this device only).</p></div>
+  <div class="card"><h2>Campaign → product</h2><p class="sub" style="margin-top:0">Ad spend is split per product when the campaign name contains one of these words.</p>
+    <div>${(S.camp || '').split('\n').filter(Boolean).map(l => `<span class="chip">${esc(l.replace('=', ' → '))}</span>`).join('')}</div>
+    <label class="f" style="margin-top:10px">Extra rules on this device (one per line: <code>word=SKU</code>)<textarea data-k="campExtra" style="min-height:70px">${esc(S.campExtra || '')}</textarea></label></div>
   <div class="card"><h2>Ignore orders</h2><p class="sub" style="margin-top:0">GibShip order ids or your order numbers to leave out (test orders), separated by commas.</p>
     <input data-k="exclude" value="${esc(S.exclude)}"></div>
   <div class="card"><h2>This device</h2><div class="row">
     <button id="resetSet">Reset settings</button><button id="clearInv">Delete imported invoices</button><button id="forget">Lock & forget password</button></div>
     <p class="sub">Data source: GibShip API (orders) + Meta Marketing API (spend), refreshed every hour by GitHub Actions and encrypted with your password. ${DATA.meta && DATA.meta.accounts ? 'Ad accounts: ' + DATA.meta.accounts.map(a => esc(a.name)).join(', ') : ''}</p></div>`;
   const T = $('#t-set');
-  T.querySelectorAll('[data-k]').forEach(i => i.onchange = () => { S[i.dataset.k] = i.type === 'number' ? Number(i.value) : i.value; saveSettings(); render(); VIEW.tab = 'set'; show('set'); });
+  T.querySelectorAll('[data-k]').forEach(i => i.onchange = () => { S[i.dataset.k] = i.type === 'number' ? Number(i.value) : i.value; saveSettings(); S = loadSettings(); render(); VIEW.tab = 'set'; show('set'); });
   T.querySelectorAll('[data-cc]').forEach(i => i.onchange = () => { S.costs[i.dataset.cc].c = Number(i.value); saveSettings(); render(); show('set'); });
   T.querySelectorAll('[data-cn]').forEach(i => i.onchange = () => { S.costs[i.dataset.cn].n = i.value; saveSettings(); });
   T.querySelectorAll('[data-cdel]').forEach(b => b.onclick = () => { delete S.costs[b.dataset.cdel]; saveSettings(); render(); show('set'); });
   $('#addCost').onclick = () => { const k = $('#newSku').value.trim(); if (!k) return; S.costs[k] = { n: $('#newName').value.trim() || 'SKU ' + k, c: Number($('#newCost').value || 0) }; saveSettings(); render(); show('set'); };
-  $('#resetSet').onclick = () => { if (confirm('Reset all settings to defaults?')) { LS.del('pa_settings'); S = loadSettings(); render(); show('set'); } };
+  $('#resetSet').onclick = () => { if (confirm('Reset this device\'s settings to defaults?')) { LS.del('pa_settings'); S = loadSettings(); render(); show('set'); } };
   $('#clearInv').onclick = () => { if (confirm('Delete imported invoices from this device?')) { INVOICES = []; LS.del('pa_invoices'); render(); show('set'); } };
   $('#forget').onclick = logout;
 }
