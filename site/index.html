@@ -88,7 +88,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:13px}
   <header>
     <h1>📊 Profit</h1>
     <span class="sub" id="syncInfo"></span>
-    <button id="reloadBtn" title="Reload latest data">↻</button>
+    <button id="reloadBtn" title="Refresh">↻</button>
     <button id="logoutBtn" title="Lock">🔒</button>
   </header>
   <nav id="nav">
@@ -98,6 +98,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:13px}
     <button data-t="inv">Invoices</button>
     <button data-t="set">Settings</button>
   </nav>
+  <div id="syncBox" class="card hide"></div>
   <div id="alerts"></div>
   <section id="t-dash"></section>
   <section id="t-days" class="hide"></section>
@@ -600,7 +601,37 @@ function handleHashImport() {
 $('#unlockBtn').onclick = () => tryUnlock($('#pw').value, $('#remember').checked);
 $('#pw').onkeydown = e => { if (e.key === 'Enter') $('#unlockBtn').click(); };
 $('#logoutBtn').onclick = logout;
-$('#reloadBtn').onclick = async () => { const pw = LS.get('pa_pw', null) || sessionStorage.getItem('pa_pw'); if (pw) { $('#reloadBtn').textContent = '…'; await tryUnlock(pw, !!LS.get('pa_pw', null), true); $('#reloadBtn').textContent = '↻'; } };
+const WORKFLOW_URL = 'https://github.com/BahaKhmeissi/mr-profit/actions/workflows/sync.yml';
+let pollTimer = null;
+async function refreshData() {
+  const pw = LS.get('pa_pw', null) || sessionStorage.getItem('pa_pw'); if (!pw) return false;
+  const before = DATA && DATA.syncedAt;
+  const box = await fetchBox(); const data = await decrypt(box, pw);
+  if (data.syncedAt !== before) { DATA = data; SYNCED = data.config || null; S = loadSettings(); render(); show(VIEW.tab); return true; }
+  return false;
+}
+function syncBox(html) { const b = $('#syncBox'); b.innerHTML = html; b.classList.toggle('hide', !html); }
+function nextAuto() { const d = new Date(); const m = d.getUTCMinutes(); const next = [8, 23, 38, 53].find(x => x > m) ?? 68; return next - m; }
+$('#reloadBtn').onclick = async () => {
+  $('#reloadBtn').textContent = '…';
+  let changed = false; try { changed = await refreshData(); } catch (e) {}
+  $('#reloadBtn').textContent = '↻';
+  syncBox(`<div class="row" style="justify-content:space-between"><div><b>${changed ? 'Updated ✓' : 'You already have the latest data'}</b>
+    <div class="sub">Data from ${timeAgo(DATA.syncedAt)} · next automatic sync in about ${nextAuto()} min (runs every 15 min).</div></div>
+    <div class="row"><button class="pri" id="syncNow">Sync now</button><button id="syncClose">✕</button></div></div>`);
+  $('#syncClose').onclick = () => syncBox('');
+  $('#syncNow').onclick = () => {
+    window.open(WORKFLOW_URL, '_blank');
+    syncBox(`<b>On the GitHub page that just opened: tap "Run workflow" → "Run workflow".</b>
+      <div class="sub" id="pollMsg">This page will update by itself when the new data is ready (about 1–2 minutes)…</div>`);
+    clearInterval(pollTimer); let n = 0;
+    pollTimer = setInterval(async () => {
+      n++; let ch = false; try { ch = await refreshData(); } catch (e) {}
+      if (ch) { clearInterval(pollTimer); syncBox(`<div class="row" style="justify-content:space-between"><b>Synced ✓ fresh data loaded</b><button id="syncClose">✕</button></div>`); $('#syncClose').onclick = () => syncBox(''); }
+      else if (n >= 18) { clearInterval(pollTimer); syncBox(`<div class="row" style="justify-content:space-between"><span>No new data yet. If you didn't press "Run workflow", tap ↻ → Sync now again.</span><button id="syncClose">✕</button></div>`); $('#syncClose').onclick = () => syncBox(''); }
+    }, 10000);
+  };
+};
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => { show(b.dataset.t); window.scrollTo(0, 0); });
 (function start() {
   const pw = LS.get('pa_pw', null) || sessionStorage.getItem('pa_pw');
