@@ -195,6 +195,8 @@ const cls = n => n > 0.004 ? 'pos' : (n < -0.004 ? 'neg' : '');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const day = iso => (iso || '').slice(0, 10);
 function todayStr(off = 0) { const d = new Date(); d.setUTCDate(d.getUTCDate() + off); return d.toISOString().slice(0, 10); }
+const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const dayLabel = d => DOW[new Date(d + 'T00:00:00Z').getUTCDay()] + ' ' + d.slice(5);
 function dateList(from, to) { const out = []; let d = new Date(from + 'T00:00:00Z'); const e = new Date(to + 'T00:00:00Z'); while (d <= e) { out.push(d.toISOString().slice(0, 10)); d.setUTCDate(d.getUTCDate() + 1); } return out; }
 function normSku(sku) {
   sku = String(sku || '').trim();
@@ -247,7 +249,7 @@ function build() {
   const ensure = d => byDay[d] || (byDay[d] = { d, delivered: 0, units: 0, rev: 0, feeUsd: 0, costUsd: 0, payout: 0, returned: 0, retFee: 0, ads: 0, other: S.dailyOther || 0, created: 0, orders: [], camps: {} });
   const unknownSkus = new Set();
   const prod = {};    // sku -> per-day stats
-  const P = (sku, d) => { const p = prod[sku] || (prod[sku] = {}); return p[d] || (p[d] = { delivered: 0, units: 0, payout: 0, ads: 0, created: 0, purch: 0 }); };
+  const P = (sku, d) => { const p = prod[sku] || (prod[sku] = {}); return p[d] || (p[d] = { delivered: 0, units: 0, payout: 0, ads: 0, created: 0, purch: 0, b: {} }); };
   for (const o of orders) {
     const st = String(o.status || '').toUpperCase();
     const created = day(o.createdAt);
@@ -260,7 +262,7 @@ function build() {
       r.units += e.lines.reduce((a, l) => a + l.qty, 0);
       r.orders.push({ o, e });
       e.unknown.forEach(s => unknownSkus.add(s));
-      const p = P(e.mainSku, d); p.delivered++; p.units += e.lines.reduce((a, l) => a + l.qty, 0); p.payout += e.payout;
+      const p = P(e.mainSku, d); const q = e.lines.reduce((a, l) => a + l.qty, 0); p.delivered++; p.units += q; p.payout += e.payout; p.b[q] = (p.b[q] || 0) + 1;
     } else if (RETURNED.has(st) && S.feeReturn) {
       const d = day(o.returnedAt || o.updatedAt), r = ensure(d);
       r.returned++; r.retFee += S.feeReturn * S.feeRate / S.usdtRate;
@@ -354,7 +356,7 @@ function wireBars() {
   const T = todayStr(0), list = dateList(todayStr(-13), T);
   const showTip = el => {
     const d = list[+el.dataset.i], r = M.byDay[d] || { delivered: 0, payout: 0, ads: 0, profit: -(S.dailyOther || 0) };
-    tip.innerHTML = `<b>${d}</b><div class="kv"><span>Profit</span><b class="${cls(r.profit)}">${usd(r.profit)}</b></div><div class="kv"><span>Delivered</span><b>${r.delivered}</b></div><div class="kv"><span>Payout</span><b>${usd(r.payout)}</b></div><div class="kv"><span>Ads</span><b>${usd(r.ads)}</b></div>`;
+    tip.innerHTML = `<b>${dayLabel(d)}</b><div class="kv"><span>Profit</span><b class="${cls(r.profit)}">${usd(r.profit)}</b></div><div class="kv"><span>Delivered</span><b>${r.delivered}</b></div><div class="kv"><span>Payout</span><b>${usd(r.payout)}</b></div><div class="kv"><span>Ads</span><b>${usd(r.ads)}</b></div>`;
     tip.classList.remove('hide');
     const bb = bars.getBoundingClientRect(), eb = el.getBoundingClientRect();
     let x = eb.left - bb.left + eb.width / 2 - tip.offsetWidth / 2;
@@ -403,7 +405,7 @@ function renderDays() {
   $('#t-days').innerHTML = `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Daily profit</h2>
    <div class="row" style="gap:6px">${curSeg()}<div class="seg">${[7, 14, 30, 60].map(n => `<button data-r="${n}" class="${VIEW.range === n ? 'on' : ''}">${n}d</button>`).join('')}</div></div></div>
   <div class="scroll"><table class="tbl"><tr><th>Day</th><th>Deliv.</th><th>Sales ${u}</th><th>Fees ${u}</th><th>Products ${u}</th><th>Payout ${u}</th><th>Ads ${u}</th><th>Profit ${u}</th><th>ROI</th></tr>
-  ${pageRows.map(r => `<tr class="click" data-d="${r.d}"><td>${r.d.slice(5)}</td><td>${r.delivered}</td>${line(r)}</tr>`).join('')}
+  ${pageRows.map(r => `<tr class="click" data-d="${r.d}"><td>${dayLabel(r.d)}</td><td>${r.delivered}</td>${line(r)}</tr>`).join('')}
   <tr class="tot"><td>Total ${VIEW.range}d</td><td>${tot.delivered}</td>${line(tot)}</tr></table></div>
   ${pager}
   <div class="sub" style="margin-top:6px">Tap a day for its orders and ad spend. ROI = payout ÷ ad spend (above 1x = ads paid for themselves).
@@ -418,7 +420,7 @@ function renderDays() {
 function dayDetail(d) {
   const r = M.byDay[d]; const el = $('#dayDetail'); const u = VIEW.cur === 'MRU' ? 'MRU' : '$';
   if (!r) { el.innerHTML = `<div class="card">Nothing on ${d}.</div>`; return; }
-  el.innerHTML = `<div class="card"><h2>${d}</h2>
+  el.innerHTML = `<div class="card"><h2>${DOW[new Date(d + 'T00:00:00Z').getUTCDay()]} ${d}</h2>
   <div class="scroll"><table class="tbl"><tr><th>Order</th><th>Products</th><th>City</th><th>Sale ${u}</th><th>Fee ${u}</th><th>Cost ${u}</th><th>Payout ${u}</th></tr>
   ${r.orders.map(({ o, e }) => { const m = money({ rev: e.rev, feeUsd: e.feeUsd, costUsd: e.costUsd, payout: e.payout, ads: 0, profit: 0 }); return `<tr><td>${esc(o.ext || o.id)}</td><td>${e.lines.map(l => esc(prodName(l.sku)) + ' ×' + l.qty).join(', ')}</td><td>${esc(e.city || '?')}</td><td>${fm(m.sales)}</td><td>${fm(m.fees)}</td><td>${fm(m.products)}</td><td>${fm(m.payout)}</td></tr>`; }).join('') || '<tr><td colspan=7>No delivered orders</td></tr>'}
   </table></div>
@@ -430,15 +432,15 @@ function dayDetail(d) {
 function renderProd() {
   const T = todayStr(0), from = todayStr(-(VIEW.prodRange - 1));
   const list = Object.entries(M.prod).map(([sku, days]) => {
-    const t = { delivered: 0, units: 0, payout: 0, ads: 0, created: 0, purch: 0 };
-    for (const [d, v] of Object.entries(days)) if (d >= from && d <= T) for (const k in t) t[k] += v[k] || 0;
+    const t = { delivered: 0, units: 0, payout: 0, ads: 0, created: 0, purch: 0 }; t.b = {};
+    for (const [d, v] of Object.entries(days)) if (d >= from && d <= T) { for (const k in t) if (k !== 'b') t[k] += v[k] || 0; for (const [q, n] of Object.entries(v.b || {})) t.b[q] = (t.b[q] || 0) + n; }
     t.profit = t.payout - t.ads; return [sku, t];
   }).filter(([, t]) => t.delivered || t.ads || t.created).sort((a, b) => b[1].profit - a[1].profit);
   $('#t-prod').innerHTML = `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Per product</h2>
   <div class="seg">${[7, 14, 30].map(n => `<button data-pr="${n}" class="${VIEW.prodRange === n ? 'on' : ''}">${n}d</button>`).join('')}</div></div>
-  <div class="scroll"><table class="tbl"><tr><th>Product</th><th>Orders in</th><th>Delivered</th><th>Payout $</th><th>Ads $</th><th>Profit $</th><th>Ads / deliv.</th></tr>
-  ${list.map(([sku, t]) => `<tr><td>${esc(prodName(sku))}</td><td>${t.created}</td><td>${t.delivered}</td><td>${fmt(t.payout)}</td><td>${fmt(t.ads)}</td><td class="${cls(t.profit)}"><b>${fmt(t.profit)}</b></td><td>${t.delivered ? usd(t.ads / t.delivered) : '—'}</td></tr>`).join('') || '<tr><td colspan=7>No data in this range</td></tr>'}
-  </table></div><div class="sub" style="margin-top:6px">Ad spend is matched to products by campaign name (Settings → Campaigns). Delivered orders lag behind ad spend by a few days, so short ranges look worse than they are.</div></div>`;
+  <div class="scroll"><table class="tbl"><tr><th>Product</th><th>Orders in</th><th>Delivered</th><th>1 pc</th><th>2 pcs</th><th>3 pcs</th><th>4+</th><th>Units</th><th>Payout $</th><th>Ads $</th><th>Profit $</th><th>Ads / deliv.</th></tr>
+  ${list.map(([sku, t]) => `<tr><td>${esc(prodName(sku))}</td><td>${t.created}</td><td><b>${t.delivered}</b></td>${[1, 2, 3].map(q => `<td>${t.b[q] || '·'}</td>`).join('')}<td>${Object.entries(t.b).filter(([q]) => +q >= 4).reduce((a, [, n]) => a + n, 0) || '·'}</td><td>${t.units}</td><td>${fmt(t.payout)}</td><td>${fmt(t.ads)}</td><td class="${cls(t.profit)}"><b>${fmt(t.profit)}</b></td><td>${t.delivered ? usd(t.ads / t.delivered) : '—'}</td></tr>`).join('') || '<tr><td colspan=12>No data in this range</td></tr>'}
+  </table></div><div class="sub" style="margin-top:6px">1 pc / 2 pcs / 3 pcs = how many delivered orders were each bundle size. Ad spend is matched to products by campaign name (Settings → Campaigns). Delivered orders lag behind ad spend by a few days, so short ranges look worse than they are.</div></div>`;
   $('#t-prod').querySelectorAll('[data-pr]').forEach(b => b.onclick = () => { VIEW.prodRange = +b.dataset.pr; renderProd(); });
 }
 
