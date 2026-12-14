@@ -327,6 +327,19 @@ function kpi(label, t, extra = '') {
   return `<div class="kpi"><div class="l">${label}</div><div class="v ${cls(t.profit)}">${usd(t.profit)}</div>
   <div class="s">${t.delivered} delivered · payout ${usd(t.payout, 0)} · ads ${usd(t.ads, 0)}${extra}</div></div>`;
 }
+function owedCard() {
+  const last = INVOICES.slice().sort((a, b) => b.to.localeCompare(a.to))[0];
+  const openFrom = last ? addDay(last.to, 1) : (DATA.since || todayStr(0).slice(0, 8) + '01');
+  const open = sumDays(M, openFrom, todayStr(0));
+  const unpaid = INVOICES.filter(i => String(i.status || '').toUpperCase() !== 'PAID').sort((a, b) => a.from.localeCompare(b.from));
+  const unpaidSum = unpaid.reduce((a, i) => a + (i.netUsdt || 0), 0);
+  const total = unpaidSum + open.payout;
+  return `<div class="card"><h2>GibShip owes you now <span class="sub">(live · updates every sync)</span></h2>
+    ${unpaid.map(i => `<div class="kv"><span>Invoice #${esc(i.id)} <span class="chip">${esc(i.status || '')}</span> <span class="sub">${i.from} → ${i.to}</span></span><b>${usd(i.netUsdt || 0)}</b></div>`).join('') || '<div class="kv"><span>Unpaid invoices</span><b>$0.00</b></div>'}
+    <div class="kv"><span>Delivered since last invoice <span class="sub">(${open.delivered} orders, since ${openFrom}, estimate)</span></span><b>${usd(open.payout)}</b></div>
+    <div class="kv" style="border-top:1px solid var(--line,#26324a);margin-top:6px;padding-top:6px"><span><b>Total owed to you</b></span><b class="${cls(total)}">${usd(total)}</b></div>
+    <div class="sub" style="margin-top:6px">The not-yet-invoiced part is an estimate (GibShip charges product cost when a parcel ships and may deduct refunds). Once GibShip invoices it, import the invoice and the exact figure replaces it.</div></div>`;
+}
 function renderDash() {
   const T = todayStr(0), Y = todayStr(-1);
   const mStart = T.slice(0, 8) + '01';
@@ -344,6 +357,7 @@ function renderDash() {
   <div class="card"><h2>Profit per day (last 14 days)</h2>
     <div class="bars" id="bars">${days.map((v, i) => `<div data-i="${i}" style="height:${Math.max(3, Math.abs(v) / max * 100)}%;background:${v >= 0 ? 'var(--good)' : 'var(--bad)'}"><span>${dateList(todayStr(-13), T)[i].slice(8)}</span></div>`).join('')}<div id="tip" class="tip hide"></div></div>
     <div style="height:18px"></div><div class="sub">Hover or tap a bar for details · click it to open that day.</div></div>
+  ${owedCard()}
   <div class="grid2">
     <div class="card"><h2>Not invoiced yet <span class="sub">(since ${openFrom})</span></h2>
       <div class="kv"><span>Delivered orders</span><b>${open.delivered}</b></div>
@@ -503,6 +517,7 @@ function invCompare(inv) {
 function renderInv() {
   const rows = INVOICES.slice().sort((a, b) => b.from.localeCompare(a.from));
   $('#t-inv').innerHTML = `
+  ${owedCard()}
   ${rows.map(inv => {
     const c = invCompare(inv); const realProfit = (inv.netUsdt || 0) - c.period.ads - c.period.other;
     const diff = (inv.netUsdt || 0) - c.est.net;
