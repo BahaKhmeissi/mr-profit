@@ -57,7 +57,7 @@
       "listing": "7032"
     },
     "7236": {
-      "name": "Hair removal device",
+      "name": "Painless hair remover",
       "cost": 2,
       "listing": "6994"
     },
@@ -93,6 +93,10 @@
     "psoriasis": "7252",
     "eczema": "7252",
     "spray": "7252",
-    "صدفية": "7252"
+    "صدفية": "7252",
+    "hair": "7236",
+    "remover hair": "7236",
+    "epilator": "7236",
+    "إزالة الشعر": "7236"
   }
 }
