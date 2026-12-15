@@ -827,14 +827,7 @@ function renderLive() {
   <div class="card"><div class="row" style="justify-content:space-between"><h2>Ad spend vs profit</h2><div class="seg" id="liveCum"><button data-c="0" class="${L.cum ? '' : 'on'}">Daily</button><button data-c="1" class="${L.cum ? 'on' : ''}">Total</button></div></div><div id="ch-sp"></div></div>
   <div class="card"><h2>Confirmed &amp; delivered <span class="sub">% of orders, 3-day average</span></h2><div id="ch-rt"></div>
     <div class="sub">The last few days are still being delivered, so they look lower than they will end up.</div></div>
-  <details class="more" id="liveMoreBox" ${L.more ? 'open' : ''}><summary>More details</summary>
-    <div class="lgrid" style="margin-top:10px">${kpiHtml}</div>
-    <div class="grid2"><div class="card"><h2>Purchases &amp; cost per purchase</h2><div id="ch-pu"></div></div>
-      <div class="card"><h2>Funnel <span class="sub">last ${N === 1 ? 'day' : N + ' days'}</span></h2><div class="funnel">${fun}</div></div></div>
-    <div class="grid2"><div class="card"><h2>Link CTR &amp; CPM</h2><div id="ch-ct"></div></div>
-      <div class="card"><h2>Page-view rate &amp; purchase rate</h2><div id="ch-lp"></div></div></div>
-    <div class="card"><h2>Campaigns <span class="sub">${esc(label)} · last ${N === 1 ? 'day' : N + ' days'}</span></h2><div class="scroll"><table class="tbl"><tr><th>Campaign</th><th>Status</th><th>Spend</th><th>Results</th><th>Cost/result</th><th>Impr.</th><th>CPM</th><th>CTR</th><th>Link clicks</th><th>CPC</th><th>LPV rate</th><th>Freq.</th></tr>${crow}</table></div></div>
-  </details>`;
+`;
   T.querySelectorAll('[data-sku]').forEach(b => b.onclick = () => { L.sku = b.dataset.sku; renderLive(); });
   const mo = $('#liveMore'); if (mo) mo.onchange = () => { if (mo.value) { L.sku = mo.value; renderLive(); } };
   T.querySelectorAll('#liveRange [data-r]').forEach(b => b.onclick = () => { L.range = +b.dataset.r; renderLive(); });
@@ -845,13 +838,6 @@ function renderLive() {
     ? [{ name: 'Spent on ads', vals: cum(sSpend), type: 'area', color: LC.spend, fmt: fMoney }, { name: 'Profit', vals: cum(sProfit), type: 'line', color: LC.profit, fmt: fMoney, w: 3 }]
     : [{ name: 'Spent on ads', vals: sSpend, type: 'bar', color: LC.spend, fmt: fMoney, op: .8 }, { name: 'Profit', vals: sProfit, type: 'line', color: LC.profit, fmt: fMoney, w: 3 }] });
   drawChart($('#ch-rt'), { labels: chartDays, height: 220, max: 100, series: [{ name: 'Confirmed', vals: sl(rollRate(A.conf, A.created, 3)), type: 'line', color: LC.conf, fmt: fPct, w: 3 }, { name: 'Delivered (of confirmed)', vals: sl(rollRate(A.deliv, A.conf, 3)), type: 'line', color: LC.del, fmt: fPct, w: 3, hollowLast: 4 }] });
-  const drawMore = () => {
-    drawChart($('#ch-pu'), { labels: chartDays, series: [{ name: 'Purchases', vals: sl(A.purch), type: 'bar', color: LC.purch, fmt: fNum, op: .75 }, { name: 'Cost / purchase', vals: sl(dd.cpa), type: 'line', color: LC.cpa, axis: 'r', fmt: fMoney, w: 2.6 }] });
-    drawChart($('#ch-ct'), { labels: chartDays, series: [{ name: 'Link CTR', vals: sl(dd.ctr), type: 'area', color: LC.ctr, fmt: v => fmt(v, 2) + '%' }, { name: 'CPM', vals: sl(dd.cpm), type: 'line', color: LC.cpm, axis: 'r', fmt: fMoney }] });
-    drawChart($('#ch-lp'), { labels: chartDays, series: [{ name: 'Landing page view rate', vals: sl(dd.lpvr), type: 'line', color: LC.ctr, fmt: fPct, w: 2.6 }, { name: 'Purchase / page view', vals: sl(dd.conv), type: 'line', color: LC.purch, axis: 'r', fmt: fPct, w: 2.6 }] });
-  };
-  const box = $('#liveMoreBox'); box.ontoggle = () => { L.more = box.open; if (box.open) drawMore(); };
-  if (box.open) drawMore();
 }
 let _rz; window.addEventListener('resize', () => { clearTimeout(_rz); _rz = setTimeout(() => { if (VIEW.tab === 'live' && M) renderLive(); }, 200); });
 
