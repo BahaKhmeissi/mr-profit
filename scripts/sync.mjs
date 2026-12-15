@@ -9,7 +9,7 @@
 //   META_API_VERSION optional  default v26.0
 //   SINCE            optional  first day to load, default 2026-10-01
 import { webcrypto as crypto } from 'node:crypto';
-import { gzipSync } from 'node:zlib';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import { writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 
 const env = process.env;
@@ -20,6 +20,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function getJSON(url, headers = {}, tries = 4) {
   for (let i = 0; i < tries; i++) {
+    if (/graph\.facebook\.com/.test(url)) await sleep(300 + Math.random() * 400); // pace Meta calls, never burst
     const r = await fetch(url, { headers });
     if (r.status === 429 || r.status >= 500) {
       const wait = Number(r.headers.get('retry-after')) || 5 * (i + 1);
@@ -79,7 +80,7 @@ async function gibshipOrders() {
 }
 
 // ---------- Meta ----------
-async function metaSpend() {
+async function metaSpend(deep = true) {
   if (!env.META_TOKEN) { errors.push('Meta: no token set yet'); return { accounts: [], rows: [] }; }
   const v = env.META_API_VERSION || 'v26.0';
   const G = `https://graph.facebook.com/${v}`;
@@ -145,6 +146,7 @@ async function metaSpend() {
     } catch (e) { errors.push(`Meta adsets ${acc.name || acc.id}: ${e.message}`); }
   }
   for (const c of camps) { if (c.bud == null && c.abud) c.bud = c.abud; delete c.abud; }
+  if (!deep) return { accounts, rows, camps };
   // ad set + ad level (last 45 days only, to keep the data small)
   const since2 = (() => { const d = new Date(TODAY + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 45); const x = d.toISOString().slice(0, 10); return x > SINCE ? x : SINCE; })();
   const sets = [], ads = [], srows = [], arows = [];
@@ -166,6 +168,22 @@ async function metaSpend() {
 }
 
 // ---------- encryption ----------
+export async function decrypt(o, password) {
+  const dec = new TextDecoder(), buf = s => Buffer.from(s, 'base64');
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: buf(o.salt), iterations: o.iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const pt = Buffer.from(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf(o.iv) }, key, buf(o.ct)));
+  return JSON.parse(dec.decode(o.gz ? gunzipSync(pt) : pt));
+}
+async function loadPrevious() {
+  try {
+    const repo = env.GITHUB_REPOSITORY || 'BahaKhmeissi/mr-profit', [o, r] = repo.split('/');
+    const res = await fetch(`https://${o.toLowerCase()}.github.io/${r}/data.enc.json?t=${Date.now()}`);
+    if (!res.ok) return null;
+    return await decrypt(await res.json(), env.APP_PASSWORD);
+  } catch { return null; }
+}
+
 export async function encrypt(obj, password, iter = 200000) {
   const enc = new TextEncoder();
   const salt = crypto.getRandomValues(new Uint8Array(16));
@@ -185,7 +203,26 @@ async function main() {
   }
   let orders = [], meta = { accounts: [], rows: [] };
   try { orders = await gibshipOrders(); } catch (e) { errors.push(`GibShip: ${e.message}`); }
-  try { meta = await metaSpend(); } catch (e) { errors.push(`Meta: ${e.message}`); }
+  const prev = await loadPrevious();
+  const pm = prev && prev.meta, now = Date.now(), MIN = 60000;
+  const blocked = pm && pm.blockedAt && now - pm.blockedAt < 180 * MIN && !env.FORCE_META;
+  const deepDue = !pm || !pm.deepAt || now - pm.deepAt > 55 * MIN || !pm.srows || env.FORCE_META;
+  if (blocked) {
+    meta = { ...pm, stale: true };
+    errors.push(`Meta paused: access was blocked, next try ${new Date(pm.blockedAt + 180 * MIN).toISOString().slice(11, 16)} UTC (spend shown is from the last good sync)`);
+  } else {
+    const n0 = errors.length;
+    try { meta = await metaSpend(deepDue); } catch (e) { errors.push(`Meta: ${e.message}`); }
+    const failed = !meta.accounts.length && errors.length > n0;
+    if (failed) {
+      const hardBlock = errors.some(e => /code 200|code 190|code 4\b|code 17\b|code 32\b|code 613/.test(e) || /blocked/i.test(e));
+      if (pm) meta = { ...pm, stale: true, blockedAt: hardBlock ? now : pm.blockedAt };
+      else if (hardBlock) meta = { accounts: [], rows: [], blockedAt: now };
+    } else if (meta.accounts.length) {
+      if (deepDue) meta.deepAt = now;
+      else if (pm) { for (const k of ['sets', 'ads', 'srows', 'arows']) meta[k] = pm[k]; meta.deepAt = pm.deepAt; }
+    }
+  }
   let config = null;
   try { if (existsSync('config/products.json')) config = JSON.parse(readFileSync('config/products.json', 'utf8')); }
   catch (e) { errors.push('config/products.json is not valid JSON: ' + e.message); }
