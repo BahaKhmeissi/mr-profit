@@ -106,6 +106,17 @@ details summary{cursor:pointer;color:var(--mut);font-size:13px}
 .funnel .fb{height:12px;background:var(--chip);border-radius:7px;margin-top:4px;overflow:hidden}
 .funnel .fb i{display:block;height:100%;border-radius:7px}
 .chip.on{background:rgba(34,197,94,.18);color:var(--good)}
+
+.bgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:12px}
+@media (min-width:700px){.bgrid{grid-template-columns:repeat(4,1fr)}}
+.bk{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 16px 14px}
+.bk .l{font-size:13px;color:var(--mut)}
+.bk .v{font-size:30px;font-weight:780;letter-spacing:-.6px;margin:4px 0 2px}
+.bk .s{font-size:12.5px;color:var(--mut)}
+.bk .dl{font-weight:650;margin-left:4px}
+details.more>summary{cursor:pointer;list-style:none;text-align:center;padding:12px;border:1px dashed var(--line);border-radius:12px;color:var(--mut);font-size:14px;margin-bottom:12px}
+details.more[open]>summary{color:var(--ink)}
+details.more>summary::-webkit-details-marker{display:none}
 </style>
 </head>
 <body>
@@ -636,7 +647,7 @@ function renderSet() {
 // ---------------- shell ----------------
 // ---------------- LIVE tab: Ads Manager charts + real confirmation / delivery rates ----------------
 const LC = { spend: '#38bdf8', profit: '#22c55e', bad: '#fb7185', purch: '#a78bfa', cpa: '#fbbf24', ctr: '#2dd4bf', cpm: '#f472b6', conf: '#60a5fa', del: '#34d399', mut: '#94a3b8' };
-VIEW.live = VIEW.live || { sku: 'all', range: 7, cum: false };
+VIEW.live = VIEW.live || { sku: 'all', range: 7, cum: false, more: false };
 let _gid = 0;
 const cfmt = v => { const a = Math.abs(v); if (a >= 1e6) return +(v / 1e6).toFixed(1) + 'M'; if (a >= 1e4) return Math.round(v / 1e3) + 'k'; if (a >= 1e3) return +(v / 1e3).toFixed(1) + 'k'; if (a < 10 && v % 1) return +v.toFixed(2) + ''; return Math.round(v * 10) / 10 + ''; };
 const fMoney = v => usd(v), fMoney0 = v => usd(v, 0), fPct = v => fmt(v, 1) + '%', fNum = v => fmt(v, 0);
@@ -783,11 +794,10 @@ function renderLive() {
     { l: 'Orders delivered', v: R(f => f(A.deliv)), fm: fNum, sp: A.deliv, col: LC.del, good: 1 },
     { l: 'Frequency', v: R(ratio(A.imp, A.reach)), fm: v => fmt(v, 2), sp: dd.freq, col: LC.mut },
   ];
-  const kpiHtml = K.map(k => {
-    const c = k.v.c, p = k.v.p; let dl = '';
-    if (c != null && p != null && p !== 0 && isFinite(c) && isFinite(p)) { const pc = (c - p) / Math.abs(p) * 100, up = pc > 0, good = k.good ? (pc * k.good > 0) : null; dl = `<span class="dl ${good == null ? '' : good ? 'pos' : 'neg'}">${up ? '▲' : '▼'} ${fmt(Math.abs(pc), 0)}%</span>`; }
-    return `<div class="lk"><div class="l">${k.l}</div><div class="v ${k.tone ? cls(c) : ''}">${c == null ? '—' : k.fm(c)}</div><div class="s">${dl || '<span class="dl">&nbsp;</span>'} <span class="mut">vs prev ${N}d</span></div>${spark(k.sp.slice(-Math.max(14, N)), k.col)}</div>`;
-  }).join('');
+  const delta = k => { const c = k.v.c, p = k.v.p; if (c == null || p == null || p === 0 || !isFinite(c) || !isFinite(p)) return ''; const pc = (c - p) / Math.abs(p) * 100, good = k.good ? (pc * k.good > 0) : null; return `<span class="dl ${good == null ? '' : good ? 'pos' : 'neg'}">${pc > 0 ? '▲' : '▼'} ${fmt(Math.abs(pc), 0)}%</span>`; };
+  const BIG = { 'Spend': ['Spent on ads', 'Meta ads'], 'Real profit': ['Profit', 'after ads'], 'Confirmation rate': ['Orders confirmed', 'of new orders'], 'Delivery rate (of confirmed)': ['Orders delivered', 'of confirmed orders'] };
+  const bigHtml = K.filter(k => BIG[k.l]).map(k => { const c = k.v.c; return `<div class="bk"><div class="l">${BIG[k.l][0]}</div><div class="v ${k.tone ? cls(c) : ''}">${c == null ? '—' : k.fm(c)}</div><div class="s">${BIG[k.l][1]} ${delta(k)}</div></div>`; }).join('');
+  const kpiHtml = K.filter(k => !BIG[k.l]).map(k => `<div class="lk"><div class="l">${k.l}</div><div class="v">${k.v.c == null ? '—' : k.fm(k.v.c)}</div><div class="s">${delta(k) || '&nbsp;'} <span class="mut">vs prev ${N}d</span></div>${spark(k.sp.slice(-Math.max(14, N)), k.col)}</div>`).join('');
   // chips
   const runList = running.filter(s => all.includes(s) || s === 'other'), others = all.filter(s => !runList.includes(s));
   const chip = (s, label) => `<button class="pchip ${L.sku === s ? 'on' : ''}" data-sku="${esc(s)}">${esc(label)}</button>`;
@@ -811,36 +821,37 @@ function renderLive() {
   const rt = cur(A.created);
   T.innerHTML = `
   <div class="card"><div class="chips" id="liveChips">${chip('all', 'All products')}${runList.map(s => chip(s, prodName(s))).join('')}${others.length ? `<select id="liveMore"><option value="">More…</option>${others.map(s => `<option value="${esc(s)}">${esc(prodName(s))}</option>`).join('')}</select>` : ''}</div>
-    <div class="row" style="justify-content:space-between;margin-top:10px"><div class="seg" id="liveRange">${[[1, 'Today'], [3, '3d'], [7, '7d'], [14, '14d'], [30, '30d']].map(([v, t]) => `<button data-r="${v}" class="${N === v ? 'on' : ''}">${t}</button>`).join('')}</div>
-    <span class="sub"><span class="livedot"></span> Live · Ads Manager data refreshed every 15 min · synced ${timeAgo(DATA.syncedAt)}</span></div>
-    ${oldPayload ? '<div class="sub" style="margin-top:8px">Extra Ads Manager metrics (reach, page views, campaign status) appear after the next sync.</div>' : ''}</div>
-  <div class="lgrid">${kpiHtml}</div>
-  <div class="card"><div class="row" style="justify-content:space-between"><h2>Total spend vs profit <span class="sub">${esc(label)}</span></h2><div class="seg" id="liveCum"><button data-c="0" class="${L.cum ? '' : 'on'}">Daily</button><button data-c="1" class="${L.cum ? 'on' : ''}">Cumulative</button></div></div><div id="ch-sp"></div>
-    <div class="sub">Profit = what GibShip pays you for delivered orders − Meta spend${L.sku === 'all' && S.dailyOther ? ' − other costs' : ''}. Orders count on the delivery day, ads on the spend day.</div></div>
-  <div class="grid2"><div class="card"><h2>Purchases &amp; cost per purchase</h2><div id="ch-pu"></div></div>
-    <div class="card"><h2>Funnel <span class="sub">last ${N === 1 ? 'day' : N + ' days'} · log scale</span></h2><div class="funnel">${fun}</div><div class="sub" style="margin-top:6px">Pixel purchases count every submitted order; "confirmed" and "delivered" are real GibShip results for orders created in this range (late deliveries still arriving).</div></div></div>
-  <div class="grid2"><div class="card"><h2>Confirmation rate <span class="sub">orders confirmed ÷ orders created</span></h2><div id="ch-co"></div></div>
-    <div class="card"><h2>Delivery rate <span class="sub">delivered ÷ confirmed</span></h2><div id="ch-de"></div></div></div>
-  <div class="grid2"><div class="card"><h2>Link CTR &amp; CPM</h2><div id="ch-ct"></div></div>
-    <div class="card"><h2>Page-view rate &amp; purchase rate</h2><div id="ch-lp"></div></div></div>
-  <div class="card"><h2>Campaigns <span class="sub">${esc(label)} · last ${N === 1 ? 'day' : N + ' days'}</span></h2><div class="scroll"><table class="tbl"><tr><th>Campaign</th><th>Status</th><th>Spend</th><th>Results</th><th>Cost/result</th><th>Impr.</th><th>CPM</th><th>CTR</th><th>Link clicks</th><th>CPC</th><th>LPV rate</th><th>Freq.</th></tr>${crow}</table></div></div>`;
-  // wire
+    <div class="row" style="justify-content:space-between;margin-top:10px"><div class="seg" id="liveRange">${[[1, 'Today'], [7, '7 days'], [30, '30 days']].map(([v, t]) => `<button data-r="${v}" class="${N === v ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <span class="sub"><span class="livedot"></span> Live · updated ${timeAgo(DATA.syncedAt)}</span></div></div>
+  <div class="bgrid">${bigHtml}</div>
+  <div class="card"><div class="row" style="justify-content:space-between"><h2>Ad spend vs profit</h2><div class="seg" id="liveCum"><button data-c="0" class="${L.cum ? '' : 'on'}">Daily</button><button data-c="1" class="${L.cum ? 'on' : ''}">Total</button></div></div><div id="ch-sp"></div></div>
+  <div class="card"><h2>Confirmed &amp; delivered <span class="sub">% of orders, 3-day average</span></h2><div id="ch-rt"></div>
+    <div class="sub">The last few days are still being delivered, so they look lower than they will end up.</div></div>
+  <details class="more" id="liveMoreBox" ${L.more ? 'open' : ''}><summary>More details</summary>
+    <div class="lgrid" style="margin-top:10px">${kpiHtml}</div>
+    <div class="grid2"><div class="card"><h2>Purchases &amp; cost per purchase</h2><div id="ch-pu"></div></div>
+      <div class="card"><h2>Funnel <span class="sub">last ${N === 1 ? 'day' : N + ' days'}</span></h2><div class="funnel">${fun}</div></div></div>
+    <div class="grid2"><div class="card"><h2>Link CTR &amp; CPM</h2><div id="ch-ct"></div></div>
+      <div class="card"><h2>Page-view rate &amp; purchase rate</h2><div id="ch-lp"></div></div></div>
+    <div class="card"><h2>Campaigns <span class="sub">${esc(label)} · last ${N === 1 ? 'day' : N + ' days'}</span></h2><div class="scroll"><table class="tbl"><tr><th>Campaign</th><th>Status</th><th>Spend</th><th>Results</th><th>Cost/result</th><th>Impr.</th><th>CPM</th><th>CTR</th><th>Link clicks</th><th>CPC</th><th>LPV rate</th><th>Freq.</th></tr>${crow}</table></div></div>
+  </details>`;
   T.querySelectorAll('[data-sku]').forEach(b => b.onclick = () => { L.sku = b.dataset.sku; renderLive(); });
   const mo = $('#liveMore'); if (mo) mo.onchange = () => { if (mo.value) { L.sku = mo.value; renderLive(); } };
   T.querySelectorAll('#liveRange [data-r]').forEach(b => b.onclick = () => { L.range = +b.dataset.r; renderLive(); });
   T.querySelectorAll('#liveCum [data-c]').forEach(b => b.onclick = () => { L.cum = b.dataset.c === '1'; renderLive(); });
-  // charts
   const cum = a => { let t = 0; return a.map(v => t += v); };
   const sSpend = sl(A.spend), sProfit = sl(A.profit);
-  drawChart($('#ch-sp'), { labels: chartDays, height: 250, series: L.cum
-    ? [{ name: 'Spend (cumulative)', vals: cum(sSpend), type: 'area', color: LC.spend, fmt: fMoney }, { name: 'Profit (cumulative)', vals: cum(sProfit), type: 'line', color: LC.profit, fmt: fMoney, w: 3 }]
-    : [{ name: 'Spend', vals: sSpend, type: 'bar', color: LC.spend, fmt: fMoney, op: .8 }, { name: 'Profit', vals: sProfit, type: 'line', color: LC.profit, fmt: fMoney, w: 3 }] });
-  drawChart($('#ch-pu'), { labels: chartDays, series: [{ name: 'Purchases', vals: sl(A.purch), type: 'bar', color: LC.purch, fmt: fNum, op: .75 }, { name: 'Cost / purchase', vals: sl(dd.cpa), type: 'line', color: LC.cpa, axis: 'r', fmt: fMoney, w: 2.6 }] });
-  const hl = 4;
-  drawChart($('#ch-co'), { labels: chartDays, max: 0, series: [{ name: 'Orders created', vals: sl(A.created), type: 'bar', color: LC.conf, fmt: fNum, op: .35 }, { name: 'Confirmation rate', vals: sl(days.map((_, i) => sdiv(A.conf[i], A.created[i]) == null ? null : A.conf[i] / A.created[i] * 100)), type: 'line', color: LC.conf, axis: 'r', fmt: fPct, w: 1.6, dash: '3 4', hide: false }, { name: '3-day average', vals: sl(rollRate(A.conf, A.created, 3)), type: 'line', color: LC.cpa, axis: 'r', fmt: fPct, w: 3, noDots: true }] });
-  drawChart($('#ch-de'), { labels: chartDays, series: [{ name: 'Orders confirmed', vals: sl(A.conf), type: 'bar', color: LC.del, fmt: fNum, op: .35 }, { name: 'Delivery rate', vals: sl(days.map((_, i) => sdiv(A.deliv[i], A.conf[i]) == null ? null : A.deliv[i] / A.conf[i] * 100)), type: 'line', color: LC.del, axis: 'r', fmt: fPct, w: 1.6, dash: '3 4', hollowLast: hl }, { name: '3-day average', vals: sl(rollRate(A.deliv, A.conf, 3)), type: 'line', color: LC.cpa, axis: 'r', fmt: fPct, w: 3, noDots: true }], tipExtra: i => (i >= chartDays.length - hl ? '<div class="sub" style="margin-top:4px">Recent orders — still being delivered</div>' : '') });
-  drawChart($('#ch-ct'), { labels: chartDays, series: [{ name: 'Link CTR', vals: sl(dd.ctr), type: 'area', color: LC.ctr, fmt: v => fmt(v, 2) + '%' }, { name: 'CPM', vals: sl(dd.cpm), type: 'line', color: LC.cpm, axis: 'r', fmt: fMoney }] });
-  drawChart($('#ch-lp'), { labels: chartDays, series: [{ name: 'Landing page view rate', vals: sl(dd.lpvr), type: 'line', color: LC.ctr, fmt: fPct, w: 2.6 }, { name: 'Purchase / page view', vals: sl(dd.conv), type: 'line', color: LC.purch, axis: 'r', fmt: fPct, w: 2.6 }] });
+  drawChart($('#ch-sp'), { labels: chartDays, height: 240, series: L.cum
+    ? [{ name: 'Spent on ads', vals: cum(sSpend), type: 'area', color: LC.spend, fmt: fMoney }, { name: 'Profit', vals: cum(sProfit), type: 'line', color: LC.profit, fmt: fMoney, w: 3 }]
+    : [{ name: 'Spent on ads', vals: sSpend, type: 'bar', color: LC.spend, fmt: fMoney, op: .8 }, { name: 'Profit', vals: sProfit, type: 'line', color: LC.profit, fmt: fMoney, w: 3 }] });
+  drawChart($('#ch-rt'), { labels: chartDays, height: 220, max: 100, series: [{ name: 'Confirmed', vals: sl(rollRate(A.conf, A.created, 3)), type: 'line', color: LC.conf, fmt: fPct, w: 3 }, { name: 'Delivered (of confirmed)', vals: sl(rollRate(A.deliv, A.conf, 3)), type: 'line', color: LC.del, fmt: fPct, w: 3, hollowLast: 4 }] });
+  const drawMore = () => {
+    drawChart($('#ch-pu'), { labels: chartDays, series: [{ name: 'Purchases', vals: sl(A.purch), type: 'bar', color: LC.purch, fmt: fNum, op: .75 }, { name: 'Cost / purchase', vals: sl(dd.cpa), type: 'line', color: LC.cpa, axis: 'r', fmt: fMoney, w: 2.6 }] });
+    drawChart($('#ch-ct'), { labels: chartDays, series: [{ name: 'Link CTR', vals: sl(dd.ctr), type: 'area', color: LC.ctr, fmt: v => fmt(v, 2) + '%' }, { name: 'CPM', vals: sl(dd.cpm), type: 'line', color: LC.cpm, axis: 'r', fmt: fMoney }] });
+    drawChart($('#ch-lp'), { labels: chartDays, series: [{ name: 'Landing page view rate', vals: sl(dd.lpvr), type: 'line', color: LC.ctr, fmt: fPct, w: 2.6 }, { name: 'Purchase / page view', vals: sl(dd.conv), type: 'line', color: LC.purch, axis: 'r', fmt: fPct, w: 2.6 }] });
+  };
+  const box = $('#liveMoreBox'); box.ontoggle = () => { L.more = box.open; if (box.open) drawMore(); };
+  if (box.open) drawMore();
 }
 let _rz; window.addEventListener('resize', () => { clearTimeout(_rz); _rz = setTimeout(() => { if (VIEW.tab === 'live' && M) renderLive(); }, 200); });
 
