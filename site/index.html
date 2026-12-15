@@ -877,6 +877,7 @@ function renderLive() {
   const oldPayload = !(DATA.meta && DATA.meta.camps);
   const label = L.sku === 'all' ? 'all products' : prodName(L.sku);
   const rv = cur(A.rev), sp = cur(A.spend), pf = cur(A.profit), roas = sp > 0 ? rv / sp : null, pAds = sp, pProfit = Math.max(0, pf), pRest = Math.max(0, rv - sp - pProfit);
+  const oc = cur(A.created), ocf = cur(A.conf), od = cur(A.deliv), orr = cur(A.ret), ol = cur(A.lost), opipe = Math.max(0, ocf - od - orr), oopen = Math.max(0, oc - ocf - ol);
   const cr = ratio(A.conf, A.created, 100)(cur), dr = ratio(A.deliv, A.conf, 100)(cur);
   T.innerHTML = `
   <div class="card"><div class="seg" id="liveAct" style="margin-bottom:10px"><button data-a="1" class="${L.act ? 'on' : ''}">Active products</button><button data-a="0" class="${L.act ? '' : 'on'}">All products</button></div>
@@ -886,6 +887,8 @@ function renderLive() {
   <div class="bgrid">${bigHtml}</div>
   <div class="card"><h2>Where the sales money goes <span class="sub">delivered sales, ${N === 1 ? fD(rf) : N + ' days'}</span></h2><div class="dn">${ring([{ v: pProfit, col: LC.profit }, { v: pAds, col: LC.spend }, { v: pRest, col: '#64748b' }], rv > 0 ? fMoney(rv) : '—', 'delivered sales')}
     <div class="dl2"><div><i style="background:${LC.profit}"></i>Profit<b class="${cls(pf)}">${fMoney(pf)}</b></div><div><i style="background:${LC.spend}"></i>Ads<b>${fMoney(sp)}</b></div><div><i style="background:#64748b"></i>Fees &amp; product cost<b>${fMoney(pRest)}</b></div><div class="mut">ROAS = ${roas == null ? '—' : fmt(roas, 2) + 'x'} (sales ÷ ads)</div></div></div></div>
+  <div class="card"><h2>Orders <span class="sub">${N === 1 ? fD(rf) : N + ' days'}</span></h2><div class="dn">${ring([{ v: od, col: LC.del }, { v: opipe, col: LC.conf }, { v: orr, col: '#f59e0b' }, { v: ol, col: '#ef4444' }, { v: oopen, col: '#64748b' }], fNum(oc), 'total orders')}
+    <div class="dl2"><div><i style="background:#64748b"></i>Total orders<b>${fNum(oc)}</b></div><div><i style="background:${LC.conf}"></i>Confirmed<b>${fNum(ocf)} · ${oc ? fmt(ocf / oc * 100, 0) : 0}%</b></div><div><i style="background:${LC.del}"></i>Delivered<b>${fNum(od)} · ${ocf ? fmt(od / ocf * 100, 0) : 0}%</b></div><div class="mut">In delivery ${fNum(opipe)} · returned ${fNum(orr)} · lost ${fNum(ol)} · waiting ${fNum(oopen)}</div></div></div></div>
   <div class="card"><h2>Confirmed &amp; delivered <span class="sub">${N === 1 ? fD(rf) : N + ' days'}</span></h2><div class="gs"><div>${ring([{ v: cr || 0, col: LC.conf }, { v: 100 - (cr || 0), col: 'transparent' }], cr == null ? '—' : fmt(cr, 0) + '%', '', 150)}Confirmed</div><div>${ring([{ v: dr || 0, col: LC.del }, { v: 100 - (dr || 0), col: 'transparent' }], dr == null ? '—' : fmt(dr, 0) + '%', '', 150)}Delivered (of confirmed)</div></div>
     <div class="sub" style="margin-top:6px">Recent orders are still being delivered, so delivered looks lower than it will end up.</div></div>
   <div class="card"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><h2>Ads Manager <span class="sub">${esc(label)} · ${N === 1 ? fD(rf) : N + ' days'}</span></h2>${tabs}</div>
