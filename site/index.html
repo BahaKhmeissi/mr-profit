@@ -334,6 +334,7 @@ function owedCard() {
   const unpaid = INVOICES.filter(i => String(i.status || '').toUpperCase() !== 'PAID').sort((a, b) => a.from.localeCompare(b.from));
   const unpaidSum = unpaid.reduce((a, i) => a + (i.netUsdt || 0), 0);
   const total = unpaidSum + open.payout;
+  if (!INVOICES.length) return `<div class="card"><h2>GibShip owes you now</h2><div class="sub">No invoices are saved on this device yet, so the real amount can't be worked out here. Open the Invoices tab and import your invoices once (invoices are stored per device). Until then every delivered order would look unpaid.</div></div>`;
   return `<div class="card"><h2>GibShip owes you now <span class="sub">(live · updates every sync)</span></h2>
     ${unpaid.map(i => `<div class="kv"><span>Invoice #${esc(i.id)} <span class="chip">${esc(i.status || '')}</span> <span class="sub">${i.from} → ${i.to}</span></span><b>${usd(i.netUsdt || 0)}</b></div>`).join('') || '<div class="kv"><span>Unpaid invoices</span><b>$0.00</b></div>'}
     <div class="kv"><span>Delivered since last invoice <span class="sub">(${open.delivered} orders, since ${openFrom}, estimate)</span></span><b>${usd(open.payout)}</b></div>
