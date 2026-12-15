@@ -119,6 +119,10 @@ details.more>summary{cursor:pointer;list-style:none;text-align:center;padding:12
 details.more[open]>summary{color:var(--ink)}
 details.more>summary::-webkit-details-marker{display:none}
 .tbl.stk td:first-child,.tbl.stk th:first-child{position:sticky;left:0;background:var(--card);z-index:1;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+.dp{position:relative}.dpb{background:var(--card);border:1px solid var(--line);color:var(--fg,#e5e7eb);border-radius:10px;padding:8px 12px;font-size:14px;cursor:pointer}
+.dpm{position:absolute;z-index:20;top:42px;left:0;display:flex;flex-wrap:wrap;background:#0f172a;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.5);min-width:min(340px,86vw);max-width:92vw}
+.dpl{display:grid;padding:8px;flex:1 1 170px}.dpl button{background:none;border:0;color:inherit;text-align:left;padding:7px 8px;border-radius:8px;font-size:14px;cursor:pointer;display:flex;align-items:center;gap:9px}.dpl button i{width:14px;height:14px;border:2px solid #64748b;border-radius:50%;flex:none}.dpl button.on i{border-color:#2dd4bf;background:radial-gradient(#2dd4bf 40%,transparent 45%)}.dpl button:hover{background:rgba(148,163,184,.12)}
+.dpc{padding:12px;display:grid;gap:10px;align-content:start;flex:1 1 150px;border-left:1px solid var(--line)}.dpc label{display:grid;gap:4px;font-size:12px;color:var(--mut)}.dpc input{background:#0b1220;border:1px solid var(--line);color:inherit;border-radius:8px;padding:7px;color-scheme:dark}.dpa{background:#2dd4bf;color:#042f2e;border:0;border-radius:8px;padding:9px;font-weight:700;cursor:pointer}
 </style>
 </head>
 <body>
@@ -649,7 +653,7 @@ function renderSet() {
 // ---------------- shell ----------------
 // ---------------- LIVE tab: Ads Manager charts + real confirmation / delivery rates ----------------
 const LC = { spend: '#38bdf8', profit: '#22c55e', bad: '#fb7185', purch: '#a78bfa', cpa: '#fbbf24', ctr: '#2dd4bf', cpm: '#f472b6', conf: '#60a5fa', del: '#34d399', mut: '#94a3b8' };
-VIEW.live = VIEW.live || { sku: 'all', range: 7, cum: false, more: false, act: true };
+VIEW.live = VIEW.live || { sku: 'all', range: 7, preset: 'last7', from: '', to: '', open: false, cum: false, more: false, act: true };
 let _gid = 0;
 const cfmt = v => { const a = Math.abs(v); if (a >= 1e6) return +(v / 1e6).toFixed(1) + 'M'; if (a >= 1e4) return Math.round(v / 1e3) + 'k'; if (a >= 1e3) return +(v / 1e3).toFixed(1) + 'k'; if (a < 10 && v % 1) return +v.toFixed(2) + ''; return Math.round(v * 10) / 10 + ''; };
 const fMoney = v => usd(v), fMoney0 = v => usd(v, 0), fPct = v => fmt(v, 1) + '%', fNum = v => fmt(v, 0);
@@ -766,10 +770,26 @@ function ring(parts, big, small, size = 190) {
   const arcs = parts.map(x => { const v = Math.max(0, x.v), len = v / tot * c, a = `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${x.col}" stroke-width="22" stroke-dasharray="${Math.max(0, len - 2)} ${c}" stroke-dashoffset="${-off}" transform="rotate(-90 ${size / 2} ${size / 2})"/>`; off += len; return a; }).join('');
   return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="rgba(148,163,184,.15)" stroke-width="22"/>${arcs}<text x="50%" y="${small ? '48%' : '52%'}" text-anchor="middle" dominant-baseline="middle" fill="#f1f5f9" style="font-size:${size > 150 ? 21 : 24}px;font-weight:780">${big}</text>${small ? `<text x="50%" y="63%" text-anchor="middle" fill="#94a3b8" style="font-size:11.5px">${small}</text>` : ''}</svg>`;
 }
+const addD = (d, k) => { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + k); return t.toISOString().slice(0, 10); };
+const PRESETS = [['today', 'Today'], ['yesterday', 'Yesterday'], ['today_yest', 'Today and yesterday'], ['last7', 'Last 7 days'], ['last14', 'Last 14 days'], ['last28', 'Last 28 days'], ['last30', 'Last 30 days'], ['thisweek', 'This week'], ['lastweek', 'Last week'], ['thismonth', 'This month'], ['lastmonth', 'Last month'], ['max', 'Maximum'], ['custom', 'Custom dates']];
+function resolveRange(L) {
+  const T = todayStr(0), dow = new Date(T + 'T00:00:00Z').getUTCDay(), P = L.preset;
+  const last = n => [addD(T, -n), addD(T, -1)];
+  let r;
+  if (P === 'today') r = [T, T]; else if (P === 'yesterday') r = [addD(T, -1), addD(T, -1)]; else if (P === 'today_yest') r = [addD(T, -1), T];
+  else if (P === 'last7') r = last(7); else if (P === 'last14') r = last(14); else if (P === 'last28') r = last(28); else if (P === 'last30') r = last(30);
+  else if (P === 'thisweek') r = [addD(T, -dow), T]; else if (P === 'lastweek') r = [addD(T, -dow - 7), addD(T, -dow - 1)];
+  else if (P === 'thismonth') r = [T.slice(0, 8) + '01', T];
+  else if (P === 'lastmonth') { const f = T.slice(0, 8) + '01', e = addD(f, -1); r = [e.slice(0, 8) + '01', e]; }
+  else if (P === 'max') { let m = T; for (const x of (DATA.meta && DATA.meta.rows) || []) if (x.d < m) m = x.d; for (const o of M.orders) { const d = day(o.createdAt); if (d && d < m) m = d; } r = [m, T]; }
+  else { r = [L.from || addD(T, -6), L.to || T]; if (r[0] > r[1]) r = [r[1], r[0]]; }
+  return r;
+}
+const fD = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 function renderLive() {
   const T = $('#t-live'); if (!DATA || !M) return;
-  const L = VIEW.live, N = L.range, CN = Math.max(N, 7), total = Math.max(2 * N, CN);
-  const days = dateList(todayStr(-(total - 1)), todayStr(0));
+  const L = VIEW.live, [rf, rt2] = resolveRange(L), N = dateList(rf, rt2).length, CN = N;
+  const days = dateList(addD(rf, -N), rt2);
   const running = runningSkus(), all = Object.keys(M.prod).filter(s => s !== 'other' || running.includes('other'));
   const shown = L.act ? running : all, only = L.act ? new Set(running) : null;
   if (L.sku !== 'all' && !shown.includes(L.sku)) L.sku = 'all';
@@ -838,20 +858,22 @@ function renderLive() {
   T.innerHTML = `
   <div class="card"><div class="seg" id="liveAct" style="margin-bottom:10px"><button data-a="1" class="${L.act ? 'on' : ''}">Active products</button><button data-a="0" class="${L.act ? '' : 'on'}">All products</button></div>
     <div class="chips" id="liveChips">${chip('all', L.act ? 'All active' : 'All products')}${runList.map(s => chip(s, prodName(s))).join('')}${others.length ? `<select id="liveMore"><option value="">More…</option>${others.map(s => `<option value="${esc(s)}">${esc(prodName(s))}</option>`).join('')}</select>` : ''}</div>
-    <div class="row" style="justify-content:space-between;margin-top:10px"><div class="seg" id="liveRange">${[[1, 'Today'], [7, '7 days'], [30, '30 days']].map(([v, t]) => `<button data-r="${v}" class="${N === v ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <div class="row" style="justify-content:space-between;margin-top:10px"><div class="dp"><button class="dpb" id="dpBtn">📅 ${L.preset === 'max' ? 'Maximum · ' : ''}${rf === rt2 ? fD(rf) : fD(rf) + ' – ' + fD(rt2)} ▾</button>${L.open ? `<div class="dpm"><div class="dpl">${PRESETS.map(([k, t]) => `<button data-p="${k}" class="${L.preset === k ? 'on' : ''}"><i></i>${t}</button>`).join('')}</div><div class="dpc"><label>From<input type="date" id="dpF" value="${rf}" max="${todayStr(0)}"></label><label>To<input type="date" id="dpT" value="${rt2}" max="${todayStr(0)}"></label><button class="dpa" id="dpA">Update</button></div></div>` : ''}</div>
     <span class="sub"><span class="livedot"></span> Live · updated ${timeAgo(DATA.syncedAt)}</span></div></div>
   <div class="bgrid">${bigHtml}</div>
-  <div class="card"><h2>Where the sales money goes <span class="sub">delivered sales, ${N === 1 ? 'today' : 'last ' + N + ' days'}</span></h2><div class="dn">${ring([{ v: pProfit, col: LC.profit }, { v: pAds, col: LC.spend }, { v: pRest, col: '#64748b' }], rv > 0 ? fMoney(rv) : '—', 'delivered sales')}
+  <div class="card"><h2>Where the sales money goes <span class="sub">delivered sales, ${N === 1 ? fD(rf) : N + ' days'}</span></h2><div class="dn">${ring([{ v: pProfit, col: LC.profit }, { v: pAds, col: LC.spend }, { v: pRest, col: '#64748b' }], rv > 0 ? fMoney(rv) : '—', 'delivered sales')}
     <div class="dl2"><div><i style="background:${LC.profit}"></i>Profit<b class="${cls(pf)}">${fMoney(pf)}</b></div><div><i style="background:${LC.spend}"></i>Ads<b>${fMoney(sp)}</b></div><div><i style="background:#64748b"></i>Fees &amp; product cost<b>${fMoney(pRest)}</b></div><div class="mut">ROAS = ${roas == null ? '—' : fmt(roas, 2) + 'x'} (sales ÷ ads)</div></div></div></div>
-  <div class="card"><h2>Confirmed &amp; delivered <span class="sub">${N === 1 ? 'today' : 'last ' + N + ' days'}</span></h2><div class="gs"><div>${ring([{ v: cr || 0, col: LC.conf }, { v: 100 - (cr || 0), col: 'transparent' }], cr == null ? '—' : fmt(cr, 0) + '%', '', 150)}Confirmed</div><div>${ring([{ v: dr || 0, col: LC.del }, { v: 100 - (dr || 0), col: 'transparent' }], dr == null ? '—' : fmt(dr, 0) + '%', '', 150)}Delivered (of confirmed)</div></div>
+  <div class="card"><h2>Confirmed &amp; delivered <span class="sub">${N === 1 ? fD(rf) : N + ' days'}</span></h2><div class="gs"><div>${ring([{ v: cr || 0, col: LC.conf }, { v: 100 - (cr || 0), col: 'transparent' }], cr == null ? '—' : fmt(cr, 0) + '%', '', 150)}Confirmed</div><div>${ring([{ v: dr || 0, col: LC.del }, { v: 100 - (dr || 0), col: 'transparent' }], dr == null ? '—' : fmt(dr, 0) + '%', '', 150)}Delivered (of confirmed)</div></div>
     <div class="sub" style="margin-top:6px">Recent orders are still being delivered, so delivered looks lower than it will end up.</div></div>
-  <div class="card"><h2>Ads Manager <span class="sub">${esc(label)} · ${N === 1 ? 'today' : 'last ' + N + ' days'}</span></h2><div class="scroll"><table class="tbl stk"><tr><th>Campaign</th><th>Delivery</th><th>Results</th><th>Cost per result</th><th>Amount spent</th><th>Impressions</th><th>Reach*</th><th>CPM</th><th>Frequency*</th><th>CPC (link)</th><th>CTR (link)</th><th>Link clicks</th></tr>${crow}${crow.includes('colspan') ? '' : trow}</table></div>
+  <div class="card"><h2>Ads Manager <span class="sub">${esc(label)} · ${N === 1 ? fD(rf) : N + ' days'}</span></h2><div class="scroll"><table class="tbl stk"><tr><th>Campaign</th><th>Delivery</th><th>Results</th><th>Cost per result</th><th>Amount spent</th><th>Impressions</th><th>Reach*</th><th>CPM</th><th>Frequency*</th><th>CPC (link)</th><th>CTR (link)</th><th>Link clicks</th></tr>${crow}${crow.includes('colspan') ? '' : trow}</table></div>
     <div class="sub" style="margin-top:6px">Same numbers as Ads Manager, refreshed every 15 min. Results = pixel purchases. *Reach and frequency add up each day's reach, so over several days they are higher/lower than Ads Manager's unique count.</div></div>
 `;
   T.querySelectorAll('#liveAct [data-a]').forEach(b => b.onclick = () => { L.act = b.dataset.a === '1'; renderLive(); });
   T.querySelectorAll('[data-sku]').forEach(b => b.onclick = () => { L.sku = b.dataset.sku; renderLive(); });
   const mo = $('#liveMore'); if (mo) mo.onchange = () => { if (mo.value) { L.sku = mo.value; renderLive(); } };
-  T.querySelectorAll('#liveRange [data-r]').forEach(b => b.onclick = () => { L.range = +b.dataset.r; renderLive(); });
+  $('#dpBtn').onclick = () => { L.open = !L.open; renderLive(); };
+  T.querySelectorAll('.dpl [data-p]').forEach(b => b.onclick = () => { L.preset = b.dataset.p; if (L.preset === 'custom') { L.from = rf; L.to = rt2; } else L.open = false; renderLive(); });
+  const dpA = $('#dpA'); if (dpA) dpA.onclick = () => { L.preset = 'custom'; L.from = $('#dpF').value || rf; L.to = $('#dpT').value || rt2; L.open = false; renderLive(); };
 }
 let _rz; window.addEventListener('resize', () => { clearTimeout(_rz); _rz = setTimeout(() => { if (VIEW.tab === 'live' && M) renderLive(); }, 200); });
 
