@@ -118,11 +118,12 @@ details summary{cursor:pointer;color:var(--mut);font-size:13px}
 details.more>summary{cursor:pointer;list-style:none;text-align:center;padding:12px;border:1px dashed var(--line);border-radius:12px;color:var(--mut);font-size:14px;margin-bottom:12px}
 details.more[open]>summary{color:var(--ink)}
 details.more>summary::-webkit-details-marker{display:none}
-.tbl.stk td:first-child,.tbl.stk th:first-child{position:sticky;left:0;background:var(--card);z-index:1;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+.tbl.stk td:nth-child(2),.tbl.stk th:nth-child(2){text-align:left;position:sticky;left:30px;background:var(--card);z-index:1;max-width:150px;overflow:hidden;text-overflow:ellipsis}
 .dp{position:relative}.dpb{background:var(--card);border:1px solid var(--line);color:var(--fg,#e5e7eb);border-radius:10px;padding:8px 12px;font-size:14px;cursor:pointer}
 .dpm{position:absolute;z-index:20;top:42px;left:0;display:flex;flex-wrap:wrap;background:#0f172a;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.5);min-width:min(340px,86vw);max-width:92vw}
 .dpl{display:grid;padding:8px;flex:1 1 170px}.dpl button{background:none;border:0;color:inherit;text-align:left;padding:7px 8px;border-radius:8px;font-size:14px;cursor:pointer;display:flex;align-items:center;gap:9px}.dpl button i{width:14px;height:14px;border:2px solid #64748b;border-radius:50%;flex:none}.dpl button.on i{border-color:#2dd4bf;background:radial-gradient(#2dd4bf 40%,transparent 45%)}.dpl button:hover{background:rgba(148,163,184,.12)}
 .dpc{padding:12px;display:grid;gap:10px;align-content:start;flex:1 1 150px;border-left:1px solid var(--line)}.dpc label{display:grid;gap:4px;font-size:12px;color:var(--mut)}.dpc input{background:#0b1220;border:1px solid var(--line);color:inherit;border-radius:8px;padding:7px;color-scheme:dark}.dpa{background:#2dd4bf;color:#042f2e;border:0;border-radius:8px;padding:9px;font-weight:700;cursor:pointer}
+.tbl td.ck,.tbl th:first-child.x{width:28px}.tbl.stk td:first-child,.tbl.stk th:first-child{position:sticky;left:0;background:var(--card);z-index:1}#clrSel{color:#2dd4bf}.tbl tr.sl td{background:rgba(45,212,191,.09)}.bd{font-size:11px;opacity:.7;margin-left:4px}.sel{width:16px;height:16px;accent-color:#2dd4bf}
 </style>
 </head>
 <body>
@@ -832,22 +833,43 @@ function renderLive() {
   const runList = shown, others = [];
   const chip = (s, label) => `<button class="pchip ${L.sku === s ? 'on' : ''}" data-sku="${esc(s)}">${esc(label)}</button>`;
   const camps = (DATA.meta && DATA.meta.camps) || [];
+  const lvl = L.lvl || 'camp'; L.selC = L.selC || []; L.selS = L.selS || [];
+  const M0 = DATA.meta || {}, sets = M0.sets || [], adsL = M0.ads || [];
   const stOfRow = id => { const c = camps.find(x => String(x.id) === String(id)); return c ? c.st : ''; };
-  const campRows = {};
-  for (const r of (DATA.meta && DATA.meta.rows) || []) {
-    if (r.d < days[ks] || r.d > days[n - 1]) continue; if (L.sku !== 'all' && campSku(r.c) !== L.sku) continue; if (L.sku === 'all' && only && !only.has(campSku(r.c))) continue;
-    if (L.act && camps.length && stOfRow(r.cid) !== 'ACTIVE') continue;
-    const o = campRows[r.cid] || (campRows[r.cid] = { name: r.c, spend: 0, imp: 0, reach: 0, clicks: 0, purch: 0, lpv: 0, v3: 0, tp: 0 });
+  const hasDeep = !!(M0.srows && M0.srows.length);
+  const srcRows = lvl === 'camp' ? (M0.rows || []) : lvl === 'set' ? (M0.srows || []) : (M0.arows || []);
+  const keyOf = r => lvl === 'camp' ? r.cid : lvl === 'set' ? r.sid : r.aid;
+  const info = id => lvl === 'camp' ? camps.find(x => String(x.id) === String(id)) : (lvl === 'set' ? sets : adsL).find(x => String(x.id) === String(id));
+  const campName = id => { const c = camps.find(x => String(x.id) === String(id)); return c ? c.name : ''; };
+  const rowsAgg = {}, W = {}, SK = {};
+  const skuOf = r => campSku(lvl === 'camp' ? r.c : campName(r.cid));
+  for (const r of srcRows) { if (r.d < days[ks] || r.d > days[n - 1]) continue; const k = skuOf(r); if (k) W[k] = (W[k] || 0) + (r.purch || 0); }
+  for (const k of Object.keys(W)) { let rv = 0, py = 0; for (let i = ks; i < n; i++) { const q = M.prod[k] && M.prod[k][days[i]]; if (q) { rv += (q.rev || 0) / S.usdtRate; py += q.payout || 0; } } SK[k] = { rv, py }; }
+  for (const r of srcRows) {
+    if (r.d < days[ks] || r.d > days[n - 1]) continue;
+    const cn = lvl === 'camp' ? r.c : campName(r.cid);
+    if (L.sku !== 'all' && campSku(cn) !== L.sku) continue; if (L.sku === 'all' && only && !only.has(campSku(cn))) continue;
+    if (L.selC.length && lvl !== 'camp' && !L.selC.includes(String(r.cid))) continue;
+    if (L.selS.length && lvl === 'ad' && !L.selS.includes(String(r.sid))) continue;
+    const k = keyOf(r), inf = info(k), st = lvl === 'camp' ? stOfRow(r.cid) : (inf ? inf.st : '');
+    if (L.act && st && st !== 'ACTIVE') continue;
+    const o = rowsAgg[k] || (rowsAgg[k] = { id: k, name: lvl === 'camp' ? r.c : (inf ? inf.name : k), st, bud: inf ? inf.bud : null, cid: r.cid, sku: skuOf(r), spend: 0, imp: 0, reach: 0, clicks: 0, purch: 0, lpv: 0, v3: 0, tp: 0 });
     o.spend += r.spend || 0; o.imp += r.imp || 0; o.reach += r.reach || 0; o.clicks += r.clicks || 0; o.purch += r.purch || 0; o.lpv += r.lpv || 0; o.v3 += r.v3 || 0; o.tp += r.tp || 0;
   }
-  const stOf = id => { const c = camps.find(x => String(x.id) === String(id)); return c ? c.st : ''; };
-  const tot = { spend: 0, imp: 0, reach: 0, clicks: 0, purch: 0, lpv: 0, v3: 0, tp: 0 };
-  const bud = id => { const c = camps.find(x => String(x.id) === String(id)); return c && c.bud ? usd(c.bud) + '/day' : '—'; }, pc = (a, b) => b ? fmt(a / b * 100, 1) + '%' : '—';
-  const crow = Object.entries(campRows).sort((a, b) => b[1].spend - a[1].spend).map(([id, o]) => {
-    for (const k in tot) tot[k] += o[k]; const st = stOf(id);
-    return `<tr><td>${esc(o.name)}</td><td>${st ? `<span class="chip ${st === 'ACTIVE' ? 'on' : ''}">${st === 'ACTIVE' ? '● Active' : esc(st.toLowerCase())}</span>` : ''}</td><td>${bud(id)}</td><td>${fNum(o.purch)}</td><td>${o.purch ? usd(o.spend / o.purch) : '—'}</td><td>${usd(o.spend)}</td><td>${fNum(o.imp)}</td><td>${fNum(o.reach)}</td><td>${o.imp ? usd(o.spend / o.imp * 1000) : '—'}</td><td>${o.reach ? fmt(o.imp / o.reach, 2) : '—'}</td><td>${o.clicks ? usd(o.spend / o.clicks, 3) : '—'}</td><td>${o.imp ? fmt(o.clicks / o.imp * 100, 2) + '%' : '—'}</td><td>${fNum(o.clicks)}</td><td>${fNum(o.lpv)}</td><td>${pc(o.v3, o.imp)}</td><td>${pc(o.tp, o.v3)}</td></tr>`;
-  }).join('') || '<tr><td colspan="15">No ad data in this range.</td></tr>';
-  const trow = `<tr class="tot"><td>Total</td><td></td><td></td><td>${fNum(tot.purch)}</td><td>${tot.purch ? usd(tot.spend / tot.purch) : '—'}</td><td>${usd(tot.spend)}</td><td>${fNum(tot.imp)}</td><td>${fNum(tot.reach)}</td><td>${tot.imp ? usd(tot.spend / tot.imp * 1000) : '—'}</td><td>${tot.reach ? fmt(tot.imp / tot.reach, 2) : '—'}</td><td>${tot.clicks ? usd(tot.spend / tot.clicks, 3) : '—'}</td><td>${tot.imp ? fmt(tot.clicks / tot.imp * 100, 2) + '%' : '—'}</td><td>${fNum(tot.clicks)}</td><td>${fNum(tot.lpv)}</td><td>${pc(tot.v3, tot.imp)}</td><td>${pc(tot.tp, tot.v3)}</td></tr>`;
+  for (const o of Object.values(rowsAgg)) { const w = W[o.sku], sh = w > 0 ? o.purch / w : 0, q = SK[o.sku]; o.rv = q ? q.rv * sh : 0; o.py = q ? q.py * sh : 0; }
+  const tot = { spend: 0, imp: 0, reach: 0, clicks: 0, purch: 0, lpv: 0, v3: 0, tp: 0, rv: 0, py: 0 };
+  const pc = (a, b) => b ? fmt(a / b * 100, 1) + '%' : '—';
+  const selList = lvl === 'camp' ? L.selC : lvl === 'set' ? L.selS : [];
+  const cells = o => `<td>${o.purch ? fNum(o.purch) : '0'}</td><td>${o.purch ? usd(o.spend / o.purch) : '—'}</td><td>${usd(o.spend)}</td><td>${fNum(o.imp)}</td><td>${fNum(o.reach)}</td><td>${o.imp ? usd(o.spend / o.imp * 1000) : '—'}</td><td>${o.reach ? fmt(o.imp / o.reach, 2) : '—'}</td><td>${o.clicks ? usd(o.spend / o.clicks, 3) : '—'}</td><td>${o.imp ? fmt(o.clicks / o.imp * 100, 2) + '%' : '—'}</td><td>${fNum(o.clicks)}</td><td>${fNum(o.lpv)}</td><td>${pc(o.v3, o.imp)}</td><td>${pc(o.tp, o.v3)}</td><td class="${cls(o.py - o.spend)}">${usd(o.py - o.spend)}</td><td>${o.spend > 0 ? fmt(o.rv / o.spend, 2) + 'x' : '—'}</td>`;
+  const crow = Object.values(rowsAgg).sort((a, b) => b.spend - a.spend).map(o => {
+    for (const k in tot) tot[k] += o[k];
+    const chk = lvl === 'ad' ? '' : `<input type="checkbox" class="sel" data-id="${esc(String(o.id))}" ${selList.includes(String(o.id)) ? 'checked' : ''}>`;
+    return `<tr class="${selList.includes(String(o.id)) ? 'sl' : ''}"><td class="ck">${chk}</td><td>${esc(o.name)}</td><td>${o.st ? `<span class="chip ${o.st === 'ACTIVE' ? 'on' : ''}">${o.st === 'ACTIVE' ? '● Active' : esc(o.st.toLowerCase().replace(/_/g, ' '))}</span>` : ''}</td><td>${o.bud ? usd(o.bud) + '/day' : '—'}</td>${cells(o)}</tr>`;
+  }).join('') || '<tr><td colspan="19">No ad data in this range.</td></tr>';
+  const trow = `<tr class="tot"><td></td><td>Total</td><td></td><td></td>${cells(tot)}</tr>`;
+  const tabBtn = (k, t, c) => `<button data-lv="${k}" class="${lvl === k ? 'on' : ''}">${t}${c ? ` <span class="bd">${c}</span>` : ''}</button>`;
+  const tabs = `<div class="seg" id="lvTabs">${tabBtn('camp', 'Campaigns', L.selC.length ? '' : '')}${tabBtn('set', 'Ad sets', L.selC.length ? 'for ' + L.selC.length + ' campaign' + (L.selC.length > 1 ? 's' : '') : '')}${tabBtn('ad', 'Ads', L.selS.length ? 'for ' + L.selS.length + ' ad set' + (L.selS.length > 1 ? 's' : '') : (L.selC.length ? 'for ' + L.selC.length + ' campaign' + (L.selC.length > 1 ? 's' : '') : ''))}</div>`;
+  const deepNote = lvl !== 'camp' && !hasDeep ? '<div class="sub" style="margin:8px 0">Ad sets and ads appear after the next sync (a few minutes).</div>' : '';
   // funnel
   const steps = [['Impressions', cur(A.imp), LC.mut], ['Link clicks', cur(A.clicks), LC.ctr], ['Landing page views', cur(A.lpv), '#22d3ee'], ['Initiate checkout', cur(A.ic), LC.conf], ['Purchases (pixel)', cur(A.purch), LC.purch], ['Orders confirmed', cur(A.conf), LC.cpa], ['Delivered', cur(A.deliv), LC.del]].filter((s, i) => s[1] > 0 || i < 2);
   const mx = Math.max(1, ...steps.map(s => s[1])), lg = v => Math.log10(v + 1) / Math.log10(mx + 1) * 100;
@@ -866,12 +888,17 @@ function renderLive() {
     <div class="dl2"><div><i style="background:${LC.profit}"></i>Profit<b class="${cls(pf)}">${fMoney(pf)}</b></div><div><i style="background:${LC.spend}"></i>Ads<b>${fMoney(sp)}</b></div><div><i style="background:#64748b"></i>Fees &amp; product cost<b>${fMoney(pRest)}</b></div><div class="mut">ROAS = ${roas == null ? '—' : fmt(roas, 2) + 'x'} (sales ÷ ads)</div></div></div></div>
   <div class="card"><h2>Confirmed &amp; delivered <span class="sub">${N === 1 ? fD(rf) : N + ' days'}</span></h2><div class="gs"><div>${ring([{ v: cr || 0, col: LC.conf }, { v: 100 - (cr || 0), col: 'transparent' }], cr == null ? '—' : fmt(cr, 0) + '%', '', 150)}Confirmed</div><div>${ring([{ v: dr || 0, col: LC.del }, { v: 100 - (dr || 0), col: 'transparent' }], dr == null ? '—' : fmt(dr, 0) + '%', '', 150)}Delivered (of confirmed)</div></div>
     <div class="sub" style="margin-top:6px">Recent orders are still being delivered, so delivered looks lower than it will end up.</div></div>
-  <div class="card"><h2>Ads Manager <span class="sub">${esc(label)} · ${N === 1 ? fD(rf) : N + ' days'}</span></h2><div class="scroll"><table class="tbl stk"><tr><th>Campaign</th><th>Delivery</th><th>Budget</th><th>Results</th><th>Cost per result</th><th>Amount spent</th><th>Impressions</th><th>Reach*</th><th>CPM</th><th>Frequency*</th><th>CPC (link)</th><th>CTR (link)</th><th>Link clicks</th><th>Landing page views</th><th>Hook rate</th><th>Hold rate</th></tr>${crow}${crow.includes('colspan') ? '' : trow}</table></div>
-    <div class="sub" style="margin-top:6px">Same numbers as Ads Manager, refreshed every 15 min. Results = pixel purchases. Hook rate = 3-second video plays ÷ impressions; hold rate = ThruPlays ÷ 3-second plays. *Reach and frequency add up each day's reach, so over several days they are higher/lower than Ads Manager's unique count.</div></div>
+  <div class="card"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><h2>Ads Manager <span class="sub">${esc(label)} · ${N === 1 ? fD(rf) : N + ' days'}</span></h2>${tabs}</div>
+    ${(L.selC.length || L.selS.length) ? `<div class="sub" style="margin:6px 0">${L.selC.length} campaign${L.selC.length === 1 ? '' : 's'}${L.selS.length ? ' · ' + L.selS.length + ' ad set' + (L.selS.length === 1 ? '' : 's') : ''} selected · <a href="#" id="clrSel">clear selection</a></div>` : '<div class="sub" style="margin:6px 0">Tick campaigns to see their ad sets and ads.</div>'}${deepNote}
+    <div class="scroll"><table class="tbl stk"><tr><th></th><th>${lvl === 'camp' ? 'Campaign' : lvl === 'set' ? 'Ad set' : 'Ad'}</th><th>Delivery</th><th>Budget</th><th>Results</th><th>Cost per result</th><th>Amount spent</th><th>Impressions</th><th>Reach*</th><th>CPM</th><th>Frequency*</th><th>CPC (link)</th><th>CTR (link)</th><th>Link clicks</th><th>Landing page views</th><th>Hook rate</th><th>Hold rate</th><th>Profit (delivered)</th><th>Real ROAS (delivered)</th></tr>${crow}${crow.includes('colspan') ? '' : trow}</table></div>
+    <div class="sub" style="margin-top:6px">Same numbers as Ads Manager, refreshed every 15 min. Results = pixel purchases. Hook rate = 3-second video plays ÷ impressions; hold rate = ThruPlays ÷ 3-second plays. *Reach and frequency add up each day's reach, so over several days they differ from Ads Manager's unique count. Profit and real ROAS use delivered orders only (GibShip payout, sales ÷ ad spend); a product's delivered money is shared between its campaigns, ad sets and ads by their share of pixel purchases, so it is an estimate below product level. Ad sets and ads cover the last 45 days.</div></div>
 `;
   T.querySelectorAll('#liveAct [data-a]').forEach(b => b.onclick = () => { L.act = b.dataset.a === '1'; renderLive(); });
   T.querySelectorAll('[data-sku]').forEach(b => b.onclick = () => { L.sku = b.dataset.sku; renderLive(); });
   const mo = $('#liveMore'); if (mo) mo.onchange = () => { if (mo.value) { L.sku = mo.value; renderLive(); } };
+  T.querySelectorAll('#lvTabs [data-lv]').forEach(b => b.onclick = () => { L.lvl = b.dataset.lv; renderLive(); });
+  T.querySelectorAll('input.sel').forEach(c => c.onchange = () => { const arr = lvl === 'camp' ? L.selC : L.selS, id = c.dataset.id, i = arr.indexOf(id); if (c.checked && i < 0) arr.push(id); else if (!c.checked && i >= 0) arr.splice(i, 1); if (lvl === 'camp') L.selS = []; renderLive(); });
+  const cl = $('#clrSel'); if (cl) cl.onclick = e => { e.preventDefault(); L.selC = []; L.selS = []; renderLive(); };
   $('#dpBtn').onclick = () => { L.open = !L.open; renderLive(); };
   T.querySelectorAll('.dpl [data-p]').forEach(b => b.onclick = () => { L.preset = b.dataset.p; if (L.preset === 'custom') { L.from = rf; L.to = rt2; } else L.open = false; renderLive(); });
   const dpA = $('#dpA'); if (dpA) dpA.onclick = () => { L.preset = 'custom'; L.from = $('#dpF').value || rf; L.to = $('#dpT').value || rt2; L.open = false; renderLive(); };

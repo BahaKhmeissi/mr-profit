@@ -141,7 +141,24 @@ async function metaSpend() {
     } catch (e) { errors.push(`Meta adsets ${acc.name || acc.id}: ${e.message}`); }
   }
   for (const c of camps) { if (c.bud == null && c.abud) c.bud = c.abud; delete c.abud; }
-  return { accounts, rows, camps };
+  // ad set + ad level (last 45 days only, to keep the data small)
+  const since2 = (() => { const d = new Date(TODAY + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 45); const x = d.toISOString().slice(0, 10); return x > SINCE ? x : SINCE; })();
+  const sets = [], ads = [], srows = [], arows = [];
+  const mk = (r, extra) => {
+    const act = t => { const a = (r.actions || []).find(x => x.action_type === t); return a ? Number(a.value) : 0; };
+    const purch = (r.actions || []).find(a => a.action_type === 'offsite_conversion.fb_pixel_purchase' || a.action_type === 'purchase');
+    return { d: r.date_start, ...extra, spend: Number(r.spend || 0), imp: Number(r.impressions || 0), reach: Number(r.reach || 0), clicks: Number(r.inline_link_clicks || 0), purch: purch ? Number(purch.value) : 0, lpv: act('landing_page_view'), v3: act('video_view'), tp: Number(((r.video_thruplay_watched_actions || [])[0] || {}).value || 0) };
+  };
+  for (const acc of accounts) {
+    const range = encodeURIComponent(JSON.stringify({ since: since2, until: TODAY }));
+    const f = 'spend,impressions,reach,inline_link_clicks,actions,video_thruplay_watched_actions';
+    const pull = async (path, fn, label) => { try { let url = path; while (url) { const b = await getJSON(url); for (const r of b.data || []) fn(r); url = b.paging?.next || null; } } catch (e) { errors.push(`Meta ${label} ${acc.name || acc.id}: ${e.message}`); } };
+    await pull(`${G}/${acc.id}/adsets?fields=id,name,campaign_id,effective_status,daily_budget&limit=200&${tok}`, r => sets.push({ id: r.id, cid: r.campaign_id, name: r.name, st: r.effective_status, bud: r.daily_budget ? Number(r.daily_budget) / 100 : null }), 'adset list');
+    await pull(`${G}/${acc.id}/ads?fields=id,name,adset_id,campaign_id,effective_status&limit=200&${tok}`, r => ads.push({ id: r.id, sid: r.adset_id, cid: r.campaign_id, name: r.name, st: r.effective_status }), 'ad list');
+    await pull(`${G}/${acc.id}/insights?level=adset&time_increment=1&time_range=${range}&fields=adset_id,campaign_id,${f}&limit=500&${tok}`, r => srows.push(mk(r, { sid: r.adset_id, cid: r.campaign_id })), 'adset insights');
+    await pull(`${G}/${acc.id}/insights?level=ad&time_increment=1&time_range=${range}&fields=ad_id,adset_id,campaign_id,${f}&limit=500&${tok}`, r => arows.push(mk(r, { aid: r.ad_id, sid: r.adset_id, cid: r.campaign_id })), 'ad insights');
+  }
+  return { accounts, rows, camps, sets, ads, srows, arows };
 }
 
 // ---------- encryption ----------
