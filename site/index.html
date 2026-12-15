@@ -108,7 +108,8 @@ details summary{cursor:pointer;color:var(--mut);font-size:13px}
 .chip.on{background:rgba(34,197,94,.18);color:var(--good)}
 
 .bgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:12px}
-@media (min-width:700px){.bgrid{grid-template-columns:repeat(4,1fr)}}
+@media (min-width:700px){.bgrid{grid-template-columns:repeat(5,1fr)}}
+.dn{display:flex;gap:18px;align-items:center;flex-wrap:wrap;justify-content:center}.dn svg{flex:none}.dl2{display:grid;gap:8px;font-size:14px}.dl2 i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}.dl2 b{float:right;margin-left:18px}.gs{display:flex;gap:28px;justify-content:space-around;flex-wrap:wrap}.gs div{text-align:center;font-size:13px;color:var(--mut)}
 .bk{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 16px 14px}
 .bk .l{font-size:13px;color:var(--mut)}
 .bk .v{font-size:30px;font-weight:780;letter-spacing:-.6px;margin:4px 0 2px}
@@ -302,7 +303,7 @@ function build() {
   const ensure = d => byDay[d] || (byDay[d] = { d, delivered: 0, units: 0, rev: 0, feeUsd: 0, costUsd: 0, payout: 0, returned: 0, retFee: 0, ads: 0, other: S.dailyOther || 0, created: 0, orders: [], camps: {} });
   const unknownSkus = new Set();
   const prod = {};    // sku -> per-day stats
-  const P = (sku, d) => { const p = prod[sku] || (prod[sku] = {}); return p[d] || (p[d] = { delivered: 0, units: 0, payout: 0, ads: 0, created: 0, purch: 0, conf: 0, lost: 0, open: 0, b: {} }); };
+  const P = (sku, d) => { const p = prod[sku] || (prod[sku] = {}); return p[d] || (p[d] = { delivered: 0, units: 0, payout: 0, ads: 0, created: 0, purch: 0, conf: 0, lost: 0, open: 0, rev: 0, b: {} }); };
   for (const o of orders) {
     const st = String(o.status || '').toUpperCase();
     const created = day(o.createdAt);
@@ -315,7 +316,7 @@ function build() {
       r.units += e.lines.reduce((a, l) => a + l.qty, 0);
       r.orders.push({ o, e });
       e.unknown.forEach(s => unknownSkus.add(s));
-      const p = P(e.mainSku, d); const q = e.lines.reduce((a, l) => a + l.qty, 0); p.delivered++; p.units += q; p.payout += e.payout; p.b[q] = (p.b[q] || 0) + 1;
+      const p = P(e.mainSku, d); const q = e.lines.reduce((a, l) => a + l.qty, 0); p.delivered++; p.units += q; p.payout += e.payout; p.rev += e.rev; p.b[q] = (p.b[q] || 0) + 1;
     } else if (RETURNED.has(st) && S.feeReturn) {
       const d = day(o.returnedAt || o.updatedAt), r = ensure(d);
       r.returned++; r.retFee += S.feeReturn * S.feeRate / S.usdtRate;
@@ -739,7 +740,7 @@ function runningSkus() {
 }
 function liveSeries(sku, days, only) {
   const idx = new Map(days.map((d, i) => [d, i])), z = () => days.map(() => 0);
-  const A = { spend: z(), imp: z(), reach: z(), clicks: z(), purch: z(), lpv: z(), ic: z(), created: z(), conf: z(), deliv: z(), ret: z(), lost: z(), payout: z(), profit: z() };
+  const A = { spend: z(), imp: z(), reach: z(), clicks: z(), purch: z(), lpv: z(), ic: z(), created: z(), conf: z(), deliv: z(), ret: z(), lost: z(), payout: z(), profit: z(), rev: z() };
   for (const r of (DATA.meta && DATA.meta.rows) || []) {
     const i = idx.get(r.d); if (i == null) continue; if (sku !== 'all' && campSku(r.c) !== sku) continue; if (sku === 'all' && only && !only.has(campSku(r.c))) continue;
     A.spend[i] += r.spend || 0; A.imp[i] += r.imp || 0; A.reach[i] += r.reach || 0; A.clicks[i] += r.clicks || 0; A.purch[i] += r.purch || 0; A.lpv[i] += r.lpv || 0; A.ic[i] += r.ic || 0;
@@ -751,15 +752,20 @@ function liveSeries(sku, days, only) {
     if (DELIVERED.has(st)) { A.conf[i]++; A.deliv[i]++; } else if (RETURNED.has(st)) { A.conf[i]++; A.ret[i]++; } else if (PIPE.has(st)) A.conf[i]++; else if (LOST.has(st)) A.lost[i]++;
   }
   days.forEach((d, i) => {
-    if (sku === 'all' && !only) { const r = M.byDay[d]; A.payout[i] = r ? r.payout : 0; A.profit[i] = r ? r.profit : -(S.dailyOther || 0); }
-    else if (sku === 'all') { for (const k of only) { const p = M.prod[k] && M.prod[k][d]; if (p) A.payout[i] += p.payout; } A.profit[i] = A.payout[i] - A.spend[i]; }
-    else { const p = M.prod[sku] && M.prod[sku][d]; A.payout[i] = p ? p.payout : 0; A.profit[i] = A.payout[i] - A.spend[i]; }
+    if (sku === 'all' && !only) { const r = M.byDay[d]; A.payout[i] = r ? r.payout : 0; A.rev[i] = r ? r.rev / S.usdtRate : 0; A.profit[i] = r ? r.profit : -(S.dailyOther || 0); }
+    else if (sku === 'all') { for (const k of only) { const p = M.prod[k] && M.prod[k][d]; if (p) { A.payout[i] += p.payout; A.rev[i] += (p.rev || 0) / S.usdtRate; } } A.profit[i] = A.payout[i] - A.spend[i]; }
+    else { const p = M.prod[sku] && M.prod[sku][d]; A.payout[i] = p ? p.payout : 0; A.rev[i] = p ? (p.rev || 0) / S.usdtRate : 0; A.profit[i] = A.payout[i] - A.spend[i]; }
   });
   return A;
 }
 const sumA = (a, from, to) => { let t = 0; for (let i = from; i < to; i++) t += a[i] || 0; return t; };
 function rollRate(num, den, w) { return num.map((_, i) => { let a = 0, b = 0; for (let j = Math.max(0, i - w + 1); j <= i; j++) { a += num[j]; b += den[j]; } return b > 0 ? a / b * 100 : null; }); }
 
+function ring(parts, big, small, size = 190) {
+  const r = size / 2 - 16, c = 2 * Math.PI * r, tot = parts.reduce((a, x) => a + Math.max(0, x.v), 0) || 1; let off = 0;
+  const arcs = parts.map(x => { const v = Math.max(0, x.v), len = v / tot * c, a = `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${x.col}" stroke-width="22" stroke-dasharray="${Math.max(0, len - 2)} ${c}" stroke-dashoffset="${-off}" transform="rotate(-90 ${size / 2} ${size / 2})"/>`; off += len; return a; }).join('');
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="rgba(148,163,184,.15)" stroke-width="22"/>${arcs}<text x="50%" y="${small ? '48%' : '52%'}" text-anchor="middle" dominant-baseline="middle" fill="#f1f5f9" style="font-size:${size > 150 ? 21 : 24}px;font-weight:780">${big}</text>${small ? `<text x="50%" y="63%" text-anchor="middle" fill="#94a3b8" style="font-size:11.5px">${small}</text>` : ''}</svg>`;
+}
 function renderLive() {
   const T = $('#t-live'); if (!DATA || !M) return;
   const L = VIEW.live, N = L.range, CN = Math.max(N, 7), total = Math.max(2 * N, CN);
@@ -781,6 +787,7 @@ function renderLive() {
   const ratio = (num, den, mul = 1) => f => { const d = f(den); return d > 0 ? f(num) / d * mul : null; };
   const K = [
     { l: 'Spend', v: R(f => f(A.spend)), fm: fMoney, sp: A.spend, col: LC.spend },
+    { l: 'ROAS', v: R(ratio(A.rev, A.spend)), fm: v => fmt(v, 2) + 'x', sp: days.map((_, i) => sdiv(A.rev[i], A.spend[i])), col: LC.profit, good: 1 },
     { l: 'Real profit', v: R(f => f(A.profit)), fm: fMoney, sp: A.profit, col: LC.profit, good: 1, tone: true },
     { l: 'Purchases (pixel)', v: R(f => f(A.purch)), fm: fNum, sp: A.purch, col: LC.purch, good: 1 },
     { l: 'Cost / purchase', v: R(ratio(A.spend, A.purch)), fm: fMoney, sp: dd.cpa, col: LC.cpa, good: -1 },
@@ -798,7 +805,7 @@ function renderLive() {
     { l: 'Frequency', v: R(ratio(A.imp, A.reach)), fm: v => fmt(v, 2), sp: dd.freq, col: LC.mut },
   ];
   const delta = k => { const c = k.v.c, p = k.v.p; if (c == null || p == null || p === 0 || !isFinite(c) || !isFinite(p)) return ''; const pc = (c - p) / Math.abs(p) * 100, good = k.good ? (pc * k.good > 0) : null; return `<span class="dl ${good == null ? '' : good ? 'pos' : 'neg'}">${pc > 0 ? '▲' : '▼'} ${fmt(Math.abs(pc), 0)}%</span>`; };
-  const BIG = { 'Spend': ['Spent on ads', 'Meta ads'], 'Real profit': ['Profit', 'after ads'], 'Confirmation rate': ['Orders confirmed', 'of new orders'], 'Delivery rate (of confirmed)': ['Orders delivered', 'of confirmed orders'] };
+  const BIG = { 'Spend': ['Spent on ads', 'Meta ads'], 'ROAS': ['ROAS (real)', 'delivered sales ÷ ad spend'], 'Real profit': ['Profit', 'after ads'], 'Confirmation rate': ['Orders confirmed', 'of new orders'], 'Delivery rate (of confirmed)': ['Orders delivered', 'of confirmed orders'] };
   const bigHtml = K.filter(k => BIG[k.l]).map(k => { const c = k.v.c; return `<div class="bk"><div class="l">${BIG[k.l][0]}</div><div class="v ${k.tone ? cls(c) : ''}">${c == null ? '—' : k.fm(c)}</div><div class="s">${BIG[k.l][1]} ${delta(k)}</div></div>`; }).join('');
   const kpiHtml = K.filter(k => !BIG[k.l]).map(k => `<div class="lk"><div class="l">${k.l}</div><div class="v">${k.v.c == null ? '—' : k.fm(k.v.c)}</div><div class="s">${delta(k) || '&nbsp;'} <span class="mut">vs prev ${N}d</span></div>${spark(k.sp.slice(-Math.max(14, N)), k.col)}</div>`).join('');
   // chips
@@ -826,16 +833,18 @@ function renderLive() {
   const fun = steps.map((s, i) => `<div class="fn"><div class="fl"><b>${s[0]}</b><span>${fNum(s[1])}${i ? ` <em>${steps[i - 1][1] ? fmt(s[1] / steps[i - 1][1] * 100, s[1] / steps[i - 1][1] < 0.1 ? 1 : 0) + '% of previous' : ''}</em>` : ''}</span></div><div class="fb"><i style="width:${Math.max(3, lg(s[1]))}%;background:${s[2]}"></i></div></div>`).join('');
   const oldPayload = !(DATA.meta && DATA.meta.camps);
   const label = L.sku === 'all' ? 'all products' : prodName(L.sku);
-  const rt = cur(A.created);
+  const rv = cur(A.rev), sp = cur(A.spend), pf = cur(A.profit), roas = sp > 0 ? rv / sp : null, pAds = sp, pProfit = Math.max(0, pf), pRest = Math.max(0, rv - sp - pProfit);
+  const cr = ratio(A.conf, A.created, 100)(cur), dr = ratio(A.deliv, A.conf, 100)(cur);
   T.innerHTML = `
   <div class="card"><div class="seg" id="liveAct" style="margin-bottom:10px"><button data-a="1" class="${L.act ? 'on' : ''}">Active products</button><button data-a="0" class="${L.act ? '' : 'on'}">All products</button></div>
     <div class="chips" id="liveChips">${chip('all', L.act ? 'All active' : 'All products')}${runList.map(s => chip(s, prodName(s))).join('')}${others.length ? `<select id="liveMore"><option value="">More…</option>${others.map(s => `<option value="${esc(s)}">${esc(prodName(s))}</option>`).join('')}</select>` : ''}</div>
     <div class="row" style="justify-content:space-between;margin-top:10px"><div class="seg" id="liveRange">${[[1, 'Today'], [7, '7 days'], [30, '30 days']].map(([v, t]) => `<button data-r="${v}" class="${N === v ? 'on' : ''}">${t}</button>`).join('')}</div>
     <span class="sub"><span class="livedot"></span> Live · updated ${timeAgo(DATA.syncedAt)}</span></div></div>
   <div class="bgrid">${bigHtml}</div>
-  <div class="card"><div class="row" style="justify-content:space-between"><h2>Ad spend vs profit</h2><div class="seg" id="liveCum"><button data-c="0" class="${L.cum ? '' : 'on'}">Daily</button><button data-c="1" class="${L.cum ? 'on' : ''}">Total</button></div></div><div id="ch-sp"></div></div>
-  <div class="card"><h2>Confirmed &amp; delivered <span class="sub">% of orders, 3-day average</span></h2><div id="ch-rt"></div>
-    <div class="sub">The last few days are still being delivered, so they look lower than they will end up.</div></div>
+  <div class="card"><h2>Where the sales money goes <span class="sub">delivered sales, ${N === 1 ? 'today' : 'last ' + N + ' days'}</span></h2><div class="dn">${ring([{ v: pProfit, col: LC.profit }, { v: pAds, col: LC.spend }, { v: pRest, col: '#64748b' }], rv > 0 ? fMoney(rv) : '—', 'delivered sales')}
+    <div class="dl2"><div><i style="background:${LC.profit}"></i>Profit<b class="${cls(pf)}">${fMoney(pf)}</b></div><div><i style="background:${LC.spend}"></i>Ads<b>${fMoney(sp)}</b></div><div><i style="background:#64748b"></i>Fees &amp; product cost<b>${fMoney(pRest)}</b></div><div class="mut">ROAS = ${roas == null ? '—' : fmt(roas, 2) + 'x'} (sales ÷ ads)</div></div></div></div>
+  <div class="card"><h2>Confirmed &amp; delivered <span class="sub">${N === 1 ? 'today' : 'last ' + N + ' days'}</span></h2><div class="gs"><div>${ring([{ v: cr || 0, col: LC.conf }, { v: 100 - (cr || 0), col: 'transparent' }], cr == null ? '—' : fmt(cr, 0) + '%', '', 150)}Confirmed</div><div>${ring([{ v: dr || 0, col: LC.del }, { v: 100 - (dr || 0), col: 'transparent' }], dr == null ? '—' : fmt(dr, 0) + '%', '', 150)}Delivered (of confirmed)</div></div>
+    <div class="sub" style="margin-top:6px">Recent orders are still being delivered, so delivered looks lower than it will end up.</div></div>
   <div class="card"><h2>Ads Manager <span class="sub">${esc(label)} · ${N === 1 ? 'today' : 'last ' + N + ' days'}</span></h2><div class="scroll"><table class="tbl stk"><tr><th>Campaign</th><th>Delivery</th><th>Results</th><th>Cost per result</th><th>Amount spent</th><th>Impressions</th><th>Reach*</th><th>CPM</th><th>Frequency*</th><th>CPC (link)</th><th>CTR (link)</th><th>Link clicks</th></tr>${crow}${crow.includes('colspan') ? '' : trow}</table></div>
     <div class="sub" style="margin-top:6px">Same numbers as Ads Manager, refreshed every 15 min. Results = pixel purchases. *Reach and frequency add up each day's reach, so over several days they are higher/lower than Ads Manager's unique count.</div></div>
 `;
@@ -843,13 +852,6 @@ function renderLive() {
   T.querySelectorAll('[data-sku]').forEach(b => b.onclick = () => { L.sku = b.dataset.sku; renderLive(); });
   const mo = $('#liveMore'); if (mo) mo.onchange = () => { if (mo.value) { L.sku = mo.value; renderLive(); } };
   T.querySelectorAll('#liveRange [data-r]').forEach(b => b.onclick = () => { L.range = +b.dataset.r; renderLive(); });
-  T.querySelectorAll('#liveCum [data-c]').forEach(b => b.onclick = () => { L.cum = b.dataset.c === '1'; renderLive(); });
-  const cum = a => { let t = 0; return a.map(v => t += v); };
-  const sSpend = sl(A.spend), sProfit = sl(A.profit);
-  drawChart($('#ch-sp'), { labels: chartDays, height: 240, series: L.cum
-    ? [{ name: 'Spent on ads', vals: cum(sSpend), type: 'area', color: LC.spend, fmt: fMoney }, { name: 'Profit', vals: cum(sProfit), type: 'line', color: LC.profit, fmt: fMoney, w: 3 }]
-    : [{ name: 'Spent on ads', vals: sSpend, type: 'bar', color: LC.spend, fmt: fMoney, op: .8 }, { name: 'Profit', vals: sProfit, type: 'line', color: LC.profit, fmt: fMoney, w: 3 }] });
-  drawChart($('#ch-rt'), { labels: chartDays, height: 220, max: 100, series: [{ name: 'Confirmed', vals: sl(rollRate(A.conf, A.created, 3)), type: 'line', color: LC.conf, fmt: fPct, w: 3 }, { name: 'Delivered (of confirmed)', vals: sl(rollRate(A.deliv, A.conf, 3)), type: 'line', color: LC.del, fmt: fPct, w: 3, hollowLast: 4 }] });
 }
 let _rz; window.addEventListener('resize', () => { clearTimeout(_rz); _rz = setTimeout(() => { if (VIEW.tab === 'live' && M) renderLive(); }, 200); });
 
