@@ -104,7 +104,7 @@ async function metaSpend() {
     try {
       const range = encodeURIComponent(JSON.stringify({ since: SINCE, until: TODAY }));
       let url = `${G}/${acc.id}/insights?level=campaign&time_increment=1&time_range=${range}` +
-        `&fields=campaign_id,campaign_name,spend,impressions,reach,inline_link_clicks,actions&limit=500&${tok}`;
+        `&fields=campaign_id,campaign_name,spend,impressions,reach,inline_link_clicks,actions,video_thruplay_watched_actions&limit=500&${tok}`;
       while (url) {
         const b = await getJSON(url);
         for (const r of b.data || []) {
@@ -114,7 +114,7 @@ async function metaSpend() {
             d: r.date_start, acc: acc.id, cid: r.campaign_id, c: r.campaign_name,
             spend: Number(r.spend || 0), imp: Number(r.impressions || 0), reach: Number(r.reach || 0),
             clicks: Number(r.inline_link_clicks || 0), purch: purch ? Number(purch.value) : 0,
-            lpv: act('landing_page_view'), ic: act('offsite_conversion.fb_pixel_initiate_checkout') || act('initiate_checkout'),
+            lpv: act('landing_page_view'), v3: act('video_view'), tp: Number(((r.video_thruplay_watched_actions || [])[0] || {}).value || 0), ic: act('offsite_conversion.fb_pixel_initiate_checkout') || act('initiate_checkout'),
           });
         }
         url = b.paging?.next || null;
@@ -127,11 +127,20 @@ async function metaSpend() {
       let url = `${G}/${acc.id}/campaigns?fields=id,name,effective_status,daily_budget&limit=200&${tok}`;
       while (url) {
         const b = await getJSON(url);
-        for (const c of b.data || []) camps.push({ id: c.id, acc: acc.id, name: c.name, st: c.effective_status, bud: c.daily_budget ? Number(c.daily_budget) / 100 : null });
+        for (const c of b.data || []) camps.push({ id: c.id, acc: acc.id, name: c.name, st: c.effective_status, bud: c.daily_budget ? Number(c.daily_budget) / 100 : null, cbo: !!c.daily_budget });
         url = b.paging?.next || null;
       }
     } catch (e) { errors.push(`Meta campaigns ${acc.name || acc.id}: ${e.message}`); }
+    try { // ad-set budgets (campaigns with ad-set level budget have none on the campaign)
+      let url = `${G}/${acc.id}/adsets?fields=campaign_id,daily_budget,effective_status&limit=200&${tok}`;
+      while (url) {
+        const b = await getJSON(url);
+        for (const a of b.data || []) { if (a.effective_status !== 'ACTIVE' || !a.daily_budget) continue; const c = camps.find(x => x.id === a.campaign_id); if (c && !c.cbo) c.abud = (c.abud || 0) + Number(a.daily_budget) / 100; }
+        url = b.paging?.next || null;
+      }
+    } catch (e) { errors.push(`Meta adsets ${acc.name || acc.id}: ${e.message}`); }
   }
+  for (const c of camps) { if (c.bud == null && c.abud) c.bud = c.abud; delete c.abud; }
   return { accounts, rows, camps };
 }
 
