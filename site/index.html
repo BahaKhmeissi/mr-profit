@@ -647,7 +647,7 @@ function renderSet() {
 // ---------------- shell ----------------
 // ---------------- LIVE tab: Ads Manager charts + real confirmation / delivery rates ----------------
 const LC = { spend: '#38bdf8', profit: '#22c55e', bad: '#fb7185', purch: '#a78bfa', cpa: '#fbbf24', ctr: '#2dd4bf', cpm: '#f472b6', conf: '#60a5fa', del: '#34d399', mut: '#94a3b8' };
-VIEW.live = VIEW.live || { sku: 'all', range: 7, cum: false, more: false };
+VIEW.live = VIEW.live || { sku: 'all', range: 7, cum: false, more: false, act: true };
 let _gid = 0;
 const cfmt = v => { const a = Math.abs(v); if (a >= 1e6) return +(v / 1e6).toFixed(1) + 'M'; if (a >= 1e4) return Math.round(v / 1e3) + 'k'; if (a >= 1e3) return +(v / 1e3).toFixed(1) + 'k'; if (a < 10 && v % 1) return +v.toFixed(2) + ''; return Math.round(v * 10) / 10 + ''; };
 const fMoney = v => usd(v), fMoney0 = v => usd(v, 0), fPct = v => fmt(v, 1) + '%', fNum = v => fmt(v, 0);
@@ -736,21 +736,22 @@ function runningSkus() {
   for (const c of (DATA.meta && DATA.meta.camps) || []) if (c.st === 'ACTIVE') set.add(campSku(c.name));
   return [...set];
 }
-function liveSeries(sku, days) {
+function liveSeries(sku, days, only) {
   const idx = new Map(days.map((d, i) => [d, i])), z = () => days.map(() => 0);
   const A = { spend: z(), imp: z(), reach: z(), clicks: z(), purch: z(), lpv: z(), ic: z(), created: z(), conf: z(), deliv: z(), ret: z(), lost: z(), payout: z(), profit: z() };
   for (const r of (DATA.meta && DATA.meta.rows) || []) {
-    const i = idx.get(r.d); if (i == null) continue; if (sku !== 'all' && campSku(r.c) !== sku) continue;
+    const i = idx.get(r.d); if (i == null) continue; if (sku !== 'all' && campSku(r.c) !== sku) continue; if (sku === 'all' && only && !only.has(campSku(r.c))) continue;
     A.spend[i] += r.spend || 0; A.imp[i] += r.imp || 0; A.reach[i] += r.reach || 0; A.clicks[i] += r.clicks || 0; A.purch[i] += r.purch || 0; A.lpv[i] += r.lpv || 0; A.ic[i] += r.ic || 0;
   }
   for (const o of M.orders) {
     const i = idx.get(day(o.createdAt)); if (i == null) continue;
-    const l = (o.lines || [])[0], main = l ? normSku(l.sku) : 'other'; if (sku !== 'all' && main !== sku) continue;
+    const l = (o.lines || [])[0], main = l ? normSku(l.sku) : 'other'; if (sku !== 'all' && main !== sku) continue; if (sku === 'all' && only && !only.has(main)) continue;
     const st = String(o.status || '').toUpperCase(); A.created[i]++;
     if (DELIVERED.has(st)) { A.conf[i]++; A.deliv[i]++; } else if (RETURNED.has(st)) { A.conf[i]++; A.ret[i]++; } else if (PIPE.has(st)) A.conf[i]++; else if (LOST.has(st)) A.lost[i]++;
   }
   days.forEach((d, i) => {
-    if (sku === 'all') { const r = M.byDay[d]; A.payout[i] = r ? r.payout : 0; A.profit[i] = r ? r.profit : -(S.dailyOther || 0); }
+    if (sku === 'all' && !only) { const r = M.byDay[d]; A.payout[i] = r ? r.payout : 0; A.profit[i] = r ? r.profit : -(S.dailyOther || 0); }
+    else if (sku === 'all') { for (const k of only) { const p = M.prod[k] && M.prod[k][d]; if (p) A.payout[i] += p.payout; } A.profit[i] = A.payout[i] - A.spend[i]; }
     else { const p = M.prod[sku] && M.prod[sku][d]; A.payout[i] = p ? p.payout : 0; A.profit[i] = A.payout[i] - A.spend[i]; }
   });
   return A;
@@ -763,8 +764,9 @@ function renderLive() {
   const L = VIEW.live, N = L.range, CN = Math.max(N, 7), total = Math.max(2 * N, CN);
   const days = dateList(todayStr(-(total - 1)), todayStr(0));
   const running = runningSkus(), all = Object.keys(M.prod).filter(s => s !== 'other' || running.includes('other'));
-  if (L.sku !== 'all' && !all.includes(L.sku) && !running.includes(L.sku)) L.sku = 'all';
-  const A = liveSeries(L.sku, days), n = days.length, cs = n - CN, ks = n - N, ps = n - 2 * N;
+  const shown = L.act ? running : all, only = L.act ? new Set(running) : null;
+  if (L.sku !== 'all' && !shown.includes(L.sku)) L.sku = 'all';
+  const A = liveSeries(L.sku, days, only), n = days.length, cs = n - CN, ks = n - N, ps = n - 2 * N;
   const chartDays = days.slice(cs), sl = a => a.slice(cs);
   const cur = a => sumA(a, ks, n), prev = a => sumA(a, ps, ks);
   const R = f => ({ c: f(cur), p: f(prev) });
@@ -799,7 +801,7 @@ function renderLive() {
   const bigHtml = K.filter(k => BIG[k.l]).map(k => { const c = k.v.c; return `<div class="bk"><div class="l">${BIG[k.l][0]}</div><div class="v ${k.tone ? cls(c) : ''}">${c == null ? '—' : k.fm(c)}</div><div class="s">${BIG[k.l][1]} ${delta(k)}</div></div>`; }).join('');
   const kpiHtml = K.filter(k => !BIG[k.l]).map(k => `<div class="lk"><div class="l">${k.l}</div><div class="v">${k.v.c == null ? '—' : k.fm(k.v.c)}</div><div class="s">${delta(k) || '&nbsp;'} <span class="mut">vs prev ${N}d</span></div>${spark(k.sp.slice(-Math.max(14, N)), k.col)}</div>`).join('');
   // chips
-  const runList = running.filter(s => all.includes(s) || s === 'other'), others = all.filter(s => !runList.includes(s));
+  const runList = shown, others = [];
   const chip = (s, label) => `<button class="pchip ${L.sku === s ? 'on' : ''}" data-sku="${esc(s)}">${esc(label)}</button>`;
   const camps = (DATA.meta && DATA.meta.camps) || [];
   const campRows = {};
@@ -820,7 +822,8 @@ function renderLive() {
   const label = L.sku === 'all' ? 'all products' : prodName(L.sku);
   const rt = cur(A.created);
   T.innerHTML = `
-  <div class="card"><div class="chips" id="liveChips">${chip('all', 'All products')}${runList.map(s => chip(s, prodName(s))).join('')}${others.length ? `<select id="liveMore"><option value="">More…</option>${others.map(s => `<option value="${esc(s)}">${esc(prodName(s))}</option>`).join('')}</select>` : ''}</div>
+  <div class="card"><div class="seg" id="liveAct" style="margin-bottom:10px"><button data-a="1" class="${L.act ? 'on' : ''}">Active products</button><button data-a="0" class="${L.act ? '' : 'on'}">All products</button></div>
+    <div class="chips" id="liveChips">${chip('all', L.act ? 'All active' : 'All products')}${runList.map(s => chip(s, prodName(s))).join('')}${others.length ? `<select id="liveMore"><option value="">More…</option>${others.map(s => `<option value="${esc(s)}">${esc(prodName(s))}</option>`).join('')}</select>` : ''}</div>
     <div class="row" style="justify-content:space-between;margin-top:10px"><div class="seg" id="liveRange">${[[1, 'Today'], [7, '7 days'], [30, '30 days']].map(([v, t]) => `<button data-r="${v}" class="${N === v ? 'on' : ''}">${t}</button>`).join('')}</div>
     <span class="sub"><span class="livedot"></span> Live · updated ${timeAgo(DATA.syncedAt)}</span></div></div>
   <div class="bgrid">${bigHtml}</div>
@@ -828,6 +831,7 @@ function renderLive() {
   <div class="card"><h2>Confirmed &amp; delivered <span class="sub">% of orders, 3-day average</span></h2><div id="ch-rt"></div>
     <div class="sub">The last few days are still being delivered, so they look lower than they will end up.</div></div>
 `;
+  T.querySelectorAll('#liveAct [data-a]').forEach(b => b.onclick = () => { L.act = b.dataset.a === '1'; renderLive(); });
   T.querySelectorAll('[data-sku]').forEach(b => b.onclick = () => { L.sku = b.dataset.sku; renderLive(); });
   const mo = $('#liveMore'); if (mo) mo.onchange = () => { if (mo.value) { L.sku = mo.value; renderLive(); } };
   T.querySelectorAll('#liveRange [data-r]').forEach(b => b.onclick = () => { L.range = +b.dataset.r; renderLive(); });
