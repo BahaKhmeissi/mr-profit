@@ -549,10 +549,12 @@ function renderInv() {
       <li>Drag this button to your bookmarks bar (on phone: bookmark any page, then edit it and paste the link copied with "Copy link"): <a class="btn" id="bmk" href="#">⬇ GibShip → Profit</a> <button id="copyBmk">Copy link</button></li>
       <li>Open <b>seller.gibship.com</b> (logged in) and tap that bookmark. This app opens with the invoices loaded.</li>
     </ol>
+    <p class="sub">Already imported on one device? <button id="copyShare">📱 Copy link for another device</button> then open that link on your phone (send it to yourself), unlock the app and the invoices load.</p>
     <details><summary>Or paste invoice data</summary><textarea id="invPaste" placeholder='[{"id":2340,...}]'></textarea><button id="invPasteBtn" style="margin-top:6px">Import</button></details>
     <p class="sub">Invoices are saved on this device only. Importing also updates product costs and exchange rates from the real invoice.</p>
   </div>`;
   const a = $('#bmk'); a.href = bookmarklet(); a.onclick = e => { e.preventDefault(); alert('Drag this button to your bookmarks bar instead of clicking it.'); };
+  $('#copyShare').onclick = async () => { if (!INVOICES.length) return alert('Import your invoices on this device first.'); const url = location.origin + location.pathname + '#invz=' + await packInvoices(INVOICES); try { await navigator.clipboard.writeText(url); $('#copyShare').textContent = 'Copied ✓ (' + Math.round(url.length / 1024) + ' KB)'; } catch { prompt('Copy this link:', url); } };
   $('#copyBmk').onclick = async () => { try { await navigator.clipboard.writeText(bookmarklet()); $('#copyBmk').textContent = 'Copied ✓'; } catch { prompt('Copy this link:', bookmarklet()); } };
   $('#invPasteBtn').onclick = () => { try { importInvoices(JSON.parse($('#invPaste').value)); render(); } catch (e) { alert('Could not import: ' + e.message); } };
 }
@@ -618,7 +620,24 @@ async function tryUnlock(pw, remember, silent) {
     if (silent) { LS.del('pa_pw'); $('#lockMsg').textContent = wrong ? 'Please enter your password.' : $('#lockMsg').textContent; }
   } finally { $('#unlockBtn').disabled = false; }
 }
+const b64u = u8 => btoa(String.fromCharCode(...u8)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function packInvoices(list) {
+  const cs = new Blob([JSON.stringify(list)]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+  return b64u(new Uint8Array(await new Response(cs).arrayBuffer()));
+}
+async function unpackInvoices(z) {
+  const bin = atob(z.replace(/-/g, '+').replace(/_/g, '/')); const u8 = Uint8Array.from(bin, c => c.charCodeAt(0));
+  const ds = new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return JSON.parse(await new Response(ds).text());
+}
 function handleHashImport() {
+  const mz = location.hash.match(/^#invz=(.+)$/);
+  if (mz) {
+    history.replaceState(null, '', location.pathname);
+    unpackInvoices(mz[1]).then(list => { importInvoices(list); VIEW.tab = 'inv'; render(); show('inv'); setTimeout(() => alert('Imported ' + list.length + ' invoice(s) ✓'), 300); })
+      .catch(e => alert('Invoice import failed: ' + e.message));
+    return;
+  }
   const m = location.hash.match(/^#inv=(.+)$/);
   if (!m) return;
   try { const list = JSON.parse(decodeURIComponent(m[1])); importInvoices(list); VIEW.tab = 'inv'; setTimeout(() => alert('Imported ' + list.length + ' invoice(s) ✓'), 300); }
