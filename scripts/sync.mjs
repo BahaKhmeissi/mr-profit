@@ -31,7 +31,11 @@ async function getJSON(url, headers = {}, tries = 4) {
     try { body = JSON.parse(text); } catch { body = { raw: text.slice(0, 200) }; }
     if (!r.ok) {
       const msg = (body && (body.error?.message || body.error || body.message)) || r.statusText;
-      throw new Error(`HTTP ${r.status}: ${typeof msg === 'string' ? msg : JSON.stringify(msg)}`.slice(0, 300));
+      const e = body && body.error && typeof body.error === 'object' ? body.error : null;
+      const extra = e ? ` [code ${e.code}${e.error_subcode ? '/' + e.error_subcode : ''} ${e.type || ''}]` : '';
+      const usage = r.headers.get('x-app-usage') || r.headers.get('x-business-use-case-usage') || r.headers.get('x-ad-account-usage');
+      if (e) console.log('META_ERR', JSON.stringify({ code: e.code, sub: e.error_subcode, type: e.type, usage: usage && usage.slice(0, 200) }));
+      throw new Error(`HTTP ${r.status}: ${typeof msg === 'string' ? msg : JSON.stringify(msg)}${extra}`.slice(0, 340));
     }
     return body;
   }
