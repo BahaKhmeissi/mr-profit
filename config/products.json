@@ -80,6 +80,11 @@
       "name": "Smart fitness band",
       "cost": 2,
       "listing": "7054"
+    },
+    "7268": {
+      "name": "Attraction perfume",
+      "cost": 1,
+      "listing": "5251"
     }
   },
   "campaigns": {
@@ -122,6 +127,10 @@
     "تصوير": "7266",
     "smart band": "7267",
     "bracelet": "7267",
-    "سوار": "7267"
+    "سوار": "7267",
+    "عطر": "7268",
+    "perfume": "7268",
+    "parfum": "7268",
+    "جذب": "7268"
   }
 }
