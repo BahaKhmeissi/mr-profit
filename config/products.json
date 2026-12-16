@@ -70,6 +70,11 @@
       "name": "Psoriasis & eczema spray",
       "cost": 2.5,
       "listing": "7061"
+    },
+    "7266": {
+      "name": "Phone vlogging kit",
+      "cost": 3,
+      "listing": "7029"
     }
   },
   "campaigns": {
@@ -104,6 +109,11 @@
     "اكسجين": "7232",
     "pulse": "7232",
     "oxygen": "7232",
-    "oxygen device": "7232"
+    "oxygen device": "7232",
+    "vlog": "7266",
+    "vlogging": "7266",
+    "tripod": "7266",
+    "camera kit": "7266",
+    "تصوير": "7266"
   }
 }
