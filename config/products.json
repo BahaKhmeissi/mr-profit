@@ -75,6 +75,11 @@
       "name": "Phone vlogging kit",
       "cost": 3,
       "listing": "7029"
+    },
+    "7267": {
+      "name": "Smart fitness band",
+      "cost": 2,
+      "listing": "7054"
     }
   },
   "campaigns": {
@@ -114,6 +119,9 @@
     "vlogging": "7266",
     "tripod": "7266",
     "camera kit": "7266",
-    "تصوير": "7266"
+    "تصوير": "7266",
+    "smart band": "7267",
+    "bracelet": "7267",
+    "سوار": "7267"
   }
 }
