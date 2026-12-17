@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       meta:
-        description: 'Pull Meta ads data (only manual runs by you do this; the 15-min clock never does)'
+        description: 'Force a Meta spend refresh now (automatic runs do it about every 30 min)'
         type: boolean
         default: true
   push:

@@ -206,9 +206,10 @@ async function main() {
   const prev = await loadPrevious();
   const pm = prev && prev.meta, now = Date.now(), MIN = 60000;
   const blocked = pm && pm.blockedAt && now - pm.blockedAt < 180 * MIN && !env.FORCE_META;
-  const deepDue = !pm || !pm.deepAt || now - pm.deepAt > 55 * MIN || !pm.srows || env.FORCE_META || env.META_MANUAL;
-  if (!env.META_MANUAL && !env.FORCE_META) {
-    // automatic runs never call Meta: keep the data from the last manual sync
+  // Meta: campaign-level spend only (light). Automatic runs refresh it at most every 30 min; a manual run always does.
+  const metaDue = env.META_MANUAL || env.FORCE_META || !pm || !pm.pulledAt || now - pm.pulledAt > 30 * MIN;
+  if (!metaDue) {
+    // not due yet: keep the last Meta data
     meta = pm ? { ...pm } : { accounts: [], rows: [] };
     delete meta.stale;
   } else if (blocked) {
@@ -216,7 +217,7 @@ async function main() {
     errors.push(`Meta paused: access was blocked, next try ${new Date(pm.blockedAt + 180 * MIN).toISOString().slice(11, 16)} UTC (spend shown is from the last good sync)`);
   } else {
     const n0 = errors.length;
-    try { meta = await metaSpend(deepDue); } catch (e) { errors.push(`Meta: ${e.message}`); }
+    try { meta = await metaSpend(false); } catch (e) { errors.push(`Meta: ${e.message}`); }
     const failed = !meta.accounts.length && errors.length > n0;
     if (failed) {
       const hardBlock = errors.some(e => /code 200|code 190|code 4\b|code 17\b|code 32\b|code 613/.test(e) || /blocked/i.test(e));
@@ -224,14 +225,6 @@ async function main() {
       else if (hardBlock) meta = { accounts: [], rows: [], blockedAt: now };
     } else if (meta.accounts.length) {
       meta.pulledAt = now;
-      const deepThrottled = errors.slice(n0).some(e => /Meta (adset|ad) (insights|list)/.test(e) && /code (4|17|613)\b/.test(e));
-      if (deepThrottled && pm) {
-        // app-level rate limit hit on the heavy ad/adset pulls: keep the last good data and back off ~2h
-        for (const k of ['sets', 'ads', 'srows', 'arows']) if (!meta[k] || !meta[k].length) meta[k] = pm[k];
-        meta.deepAt = now + 65 * MIN;
-      }
-      else if (deepDue) meta.deepAt = now;
-      else if (pm) { for (const k of ['sets', 'ads', 'srows', 'arows']) meta[k] = pm[k]; meta.deepAt = pm.deepAt; }
     }
   }
   let config = null;
