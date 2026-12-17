@@ -639,7 +639,7 @@ function renderSet() {
     <input data-k="exclude" value="${esc(S.exclude)}"></div>
   <div class="card"><h2>This device</h2><div class="row">
     <button id="resetSet">Reset settings</button><button id="clearInv">Delete imported invoices</button><button id="forget">Lock & forget password</button></div>
-    <p class="sub">Data source: GibShip API (orders) + Meta Marketing API (spend), refreshed every hour by GitHub Actions and encrypted with your password. ${DATA.meta && DATA.meta.accounts ? 'Ad accounts: ' + DATA.meta.accounts.map(a => esc(a.name)).join(', ') : ''}</p></div>`;
+    <p class="sub">Data source: GibShip API (orders) + Meta Marketing API (spend), GibShip orders refresh automatically, Meta only when you press Sync now and encrypted with your password. ${DATA.meta && DATA.meta.accounts ? 'Ad accounts: ' + DATA.meta.accounts.map(a => esc(a.name)).join(', ') : ''}</p></div>`;
   const T = $('#t-set');
   T.querySelectorAll('[data-k]').forEach(i => i.onchange = () => { S[i.dataset.k] = i.type === 'number' ? Number(i.value) : i.value; saveSettings(); S = loadSettings(); render(); VIEW.tab = 'set'; show('set'); });
   T.querySelectorAll('[data-cc]').forEach(i => i.onchange = () => { S.costs[i.dataset.cc].c = Number(i.value); saveSettings(); render(); show('set'); });
@@ -894,7 +894,7 @@ function renderLive() {
   <div class="card"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><h2>Ads Manager <span class="sub">${esc(label)} · ${N === 1 ? fD(rf) : N + ' days'}</span></h2>${tabs}</div>
     ${(L.selC.length || L.selS.length) ? `<div class="sub" style="margin:6px 0">${L.selC.length} campaign${L.selC.length === 1 ? '' : 's'}${L.selS.length ? ' · ' + L.selS.length + ' ad set' + (L.selS.length === 1 ? '' : 's') : ''} selected · <a href="#" id="clrSel">clear selection</a></div>` : '<div class="sub" style="margin:6px 0">Tick campaigns to see their ad sets and ads.</div>'}${deepNote}
     <div class="scroll"><table class="tbl stk"><tr><th></th><th>${lvl === 'camp' ? 'Campaign' : lvl === 'set' ? 'Ad set' : 'Ad'}</th><th>Delivery</th><th>Budget</th><th>Results</th><th>Cost per result</th><th>Amount spent</th><th>Impressions</th><th>Reach*</th><th>CPM</th><th>Frequency*</th><th>CPC (link)</th><th>CTR (link)</th><th>Link clicks</th><th>Landing page views</th><th>Hook rate</th><th>Hold rate</th><th>Profit (delivered)</th><th>Real ROAS (delivered)</th></tr>${crow}${crow.includes('colspan') ? '' : trow}</table></div>
-    <div class="sub" style="margin-top:6px">Same numbers as Ads Manager, refreshed every 15 min. Results = pixel purchases. Hook rate = 3-second video plays ÷ impressions; hold rate = ThruPlays ÷ 3-second plays. *Reach and frequency add up each day's reach, so over several days they differ from Ads Manager's unique count. Profit and real ROAS use delivered orders only (GibShip payout, sales ÷ ad spend); a product's delivered money is shared between its campaigns, ad sets and ads by their share of pixel purchases, so it is an estimate below product level. Ad sets and ads cover the last 45 days.</div></div>
+    <div class="sub" style="margin-top:6px">Same numbers as Ads Manager, updated only when you press ↻ → Sync now. Results = pixel purchases. Hook rate = 3-second video plays ÷ impressions; hold rate = ThruPlays ÷ 3-second plays. *Reach and frequency add up each day's reach, so over several days they differ from Ads Manager's unique count. Profit and real ROAS use delivered orders only (GibShip payout, sales ÷ ad spend); a product's delivered money is shared between its campaigns, ad sets and ads by their share of pixel purchases, so it is an estimate below product level. Ad sets and ads cover the last 45 days.</div></div>
 `;
   T.querySelectorAll('#liveAct [data-a]').forEach(b => b.onclick = () => { L.act = b.dataset.a === '1'; renderLive(); });
   T.querySelectorAll('[data-sku]').forEach(b => b.onclick = () => { L.sku = b.dataset.sku; renderLive(); });
@@ -971,12 +971,12 @@ $('#reloadBtn').onclick = async () => {
   let changed = false; try { changed = await refreshData(); } catch (e) {}
   $('#reloadBtn').textContent = '↻';
   syncBox(`<div class="row" style="justify-content:space-between"><div><b>${changed ? 'Updated ✓' : 'You already have the latest data'}</b>
-    <div class="sub">Data from ${timeAgo(DATA.syncedAt)} · next automatic sync in about ${nextAuto()} min (runs every 15 min).</div></div>
+    <div class="sub">Data from ${timeAgo(DATA.syncedAt)} · orders refresh automatically every ~15 min · Meta ad data from ${DATA.meta && DATA.meta.pulledAt ? timeAgo(DATA.meta.pulledAt) : 'the last manual sync'} (updates only when you press Sync now).</div></div>
     <div class="row"><button class="pri" id="syncNow">Sync now</button><button id="syncClose">✕</button></div></div>`);
   $('#syncClose').onclick = () => syncBox('');
   $('#syncNow').onclick = () => {
     window.open(WORKFLOW_URL, '_blank');
-    syncBox(`<b>On the GitHub page that just opened: tap "Run workflow" → "Run workflow".</b>
+    syncBox(`<b>On the GitHub page that just opened: tap "Run workflow" → "Run workflow" (leave "Pull Meta ads data" ticked).</b>
       <div class="sub" id="pollMsg">This page will update by itself when the new data is ready (about 1–2 minutes)…</div>`);
     clearInterval(pollTimer); let n = 0;
     pollTimer = setInterval(async () => {

@@ -206,8 +206,12 @@ async function main() {
   const prev = await loadPrevious();
   const pm = prev && prev.meta, now = Date.now(), MIN = 60000;
   const blocked = pm && pm.blockedAt && now - pm.blockedAt < 180 * MIN && !env.FORCE_META;
-  const deepDue = !pm || !pm.deepAt || now - pm.deepAt > 55 * MIN || !pm.srows || env.FORCE_META;
-  if (blocked) {
+  const deepDue = !pm || !pm.deepAt || now - pm.deepAt > 55 * MIN || !pm.srows || env.FORCE_META || env.META_MANUAL;
+  if (!env.META_MANUAL && !env.FORCE_META) {
+    // automatic runs never call Meta: keep the data from the last manual sync
+    meta = pm ? { ...pm } : { accounts: [], rows: [] };
+    delete meta.stale;
+  } else if (blocked) {
     meta = { ...pm, stale: true };
     errors.push(`Meta paused: access was blocked, next try ${new Date(pm.blockedAt + 180 * MIN).toISOString().slice(11, 16)} UTC (spend shown is from the last good sync)`);
   } else {
@@ -219,6 +223,7 @@ async function main() {
       if (pm) meta = { ...pm, stale: true, blockedAt: hardBlock ? now : pm.blockedAt };
       else if (hardBlock) meta = { accounts: [], rows: [], blockedAt: now };
     } else if (meta.accounts.length) {
+      meta.pulledAt = now;
       const deepThrottled = errors.slice(n0).some(e => /Meta (adset|ad) (insights|list)/.test(e) && /code (4|17|613)\b/.test(e));
       if (deepThrottled && pm) {
         // app-level rate limit hit on the heavy ad/adset pulls: keep the last good data and back off ~2h

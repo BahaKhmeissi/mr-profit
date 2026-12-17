@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '8,23,38,53 * * * *'   # every 15 minutes
   workflow_dispatch:
+    inputs:
+      meta:
+        description: 'Pull Meta ads data (only manual runs by you do this; the 15-min clock never does)'
+        type: boolean
+        default: true
   push:
     branches: [main]
 
@@ -31,6 +36,7 @@ jobs:
           META_TOKEN: ${{ secrets.META_TOKEN }}
           META_ACCOUNTS: ${{ vars.META_ACCOUNTS }}
           SINCE: ${{ vars.SINCE }}
+          META_MANUAL: ${{ github.event_name == 'workflow_dispatch' && github.actor != 'github-actions[bot]' && inputs.meta == true && '1' || '' }}
         run: node scripts/sync.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
