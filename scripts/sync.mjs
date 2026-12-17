@@ -219,7 +219,13 @@ async function main() {
       if (pm) meta = { ...pm, stale: true, blockedAt: hardBlock ? now : pm.blockedAt };
       else if (hardBlock) meta = { accounts: [], rows: [], blockedAt: now };
     } else if (meta.accounts.length) {
-      if (deepDue) meta.deepAt = now;
+      const deepThrottled = errors.slice(n0).some(e => /Meta (adset|ad) (insights|list)/.test(e) && /code (4|17|613)\b/.test(e));
+      if (deepThrottled && pm) {
+        // app-level rate limit hit on the heavy ad/adset pulls: keep the last good data and back off ~2h
+        for (const k of ['sets', 'ads', 'srows', 'arows']) if (!meta[k] || !meta[k].length) meta[k] = pm[k];
+        meta.deepAt = now + 65 * MIN;
+      }
+      else if (deepDue) meta.deepAt = now;
       else if (pm) { for (const k of ['sets', 'ads', 'srows', 'arows']) meta[k] = pm[k]; meta.deepAt = pm.deepAt; }
     }
   }
