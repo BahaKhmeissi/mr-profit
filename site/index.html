@@ -946,7 +946,7 @@ async function loadAds(forcePw) {
 function mountAds(html) {
   const T = $('#t-ads');
   html = html.replace('<html lang="en">', '<html lang="en" data-theme="dark">');
-  T.innerHTML = '<iframe id="adsFrame" style="width:100%;height:calc(100vh - 150px);min-height:480px;border:1px solid var(--line);border-radius:12px;background:var(--card)" allow="clipboard-write" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>';
+  T.innerHTML = '<iframe id="adsFrame" style="width:100%;height:calc(100vh - 150px);min-height:480px;border:1px solid var(--line);border-radius:12px;background:var(--card)" allow="clipboard-write" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads"></iframe>';
   $('#adsFrame').srcdoc = html;
 }
 function logout() { LS.del('pa_pw'); LS.del('ads_pw'); ADS_LOADED = false; sessionStorage.removeItem('pa_pw'); DATA = null; $('#app').classList.add('hide'); $('#lock').classList.remove('hide'); $('#pw').value = ''; }
