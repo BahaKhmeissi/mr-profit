@@ -927,6 +927,7 @@ async function decryptText(box, password) {
 }
 async function loadAds(forcePw) {
   const T = $('#t-ads'); if (ADS_LOADED && !forcePw) return;
+  if (DATA && DATA.adscout) { ADS_LOADED = true; return mountAds(DATA.adscout); }
   const appPw = LS.get('pa_pw', null) || sessionStorage.getItem('pa_pw');
   T.innerHTML = '<div class="card sub">Loading AdScout…</div>';
   let box; try { const r = await fetch('adscout.enc.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw 0; box = await r.json(); }
@@ -940,7 +941,10 @@ async function loadAds(forcePw) {
     $('#adsGo').onclick = go; $('#adsPw').onkeydown = e => { if (e.key === 'Enter') go(); };
     return;
   }
-  ADS_LOADED = true;
+  ADS_LOADED = true; mountAds(html);
+}
+function mountAds(html) {
+  const T = $('#t-ads');
   html = html.replace('<html lang="en">', '<html lang="en" data-theme="dark">');
   T.innerHTML = '<iframe id="adsFrame" style="width:100%;height:calc(100vh - 150px);min-height:480px;border:1px solid var(--line);border-radius:12px;background:var(--card)" allow="clipboard-write" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>';
   $('#adsFrame').srcdoc = html;

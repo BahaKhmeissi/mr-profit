@@ -230,7 +230,18 @@ async function main() {
   let config = null;
   try { if (existsSync('config/products.json')) config = JSON.parse(readFileSync('config/products.json', 'utf8')); }
   catch (e) { errors.push('config/products.json is not valid JSON: ' + e.message); }
-  const payload = { syncedAt: new Date().toISOString(), since: SINCE, orders, meta, errors, config };
+  // AdScout page: decrypted with the ADS_PASSCODE secret, then published inside this payload
+  // (so it opens with the app password). Without the secret, keep what the last sync had.
+  let adscout = prev && prev.adscout || null;
+  try {
+    if (env.ADS_PASSCODE && existsSync('site/adscout.enc.json')) {
+      const o = JSON.parse(readFileSync('site/adscout.enc.json', 'utf8')), buf = s => Buffer.from(s, 'base64');
+      const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.ADS_PASSCODE), 'PBKDF2', false, ['deriveKey']);
+      const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: buf(o.salt), iterations: o.iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+      adscout = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf(o.iv) }, key, buf(o.ct)));
+    }
+  } catch (e) { errors.push('AdScout: ' + e.message); }
+  const payload = { syncedAt: new Date().toISOString(), since: SINCE, orders, meta, errors, config, adscout };
   const out = await encrypt(payload, env.APP_PASSWORD);
   mkdirSync('site', { recursive: true });
   writeFileSync('site/data.enc.json', JSON.stringify(out));

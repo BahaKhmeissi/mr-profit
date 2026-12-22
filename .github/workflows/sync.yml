@@ -34,6 +34,7 @@ jobs:
           APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
           GIBSHIP_API_KEY: ${{ secrets.GIBSHIP_API_KEY }}
           META_TOKEN: ${{ secrets.META_TOKEN }}
+          ADS_PASSCODE: ${{ secrets.ADS_PASSCODE }}
           META_ACCOUNTS: ${{ vars.META_ACCOUNTS }}
           SINCE: ${{ vars.SINCE }}
           META_MANUAL: ${{ github.event_name == 'workflow_dispatch' && github.actor != 'github-actions[bot]' && inputs.meta == true && '1' || '' }}
