@@ -151,6 +151,7 @@ details.more>summary::-webkit-details-marker{display:none}
     <button data-t="live">📈 Live</button>
     <button data-t="prod">Products</button>
     <button data-t="inv">Invoices</button>
+    <button data-t="ads">🔎 Ads</button>
     <button data-t="set">Settings</button>
   </nav>
   <div id="syncBox" class="card hide"></div>
@@ -160,6 +161,7 @@ details.more>summary::-webkit-details-marker{display:none}
   <section id="t-live" class="hide"></section>
   <section id="t-prod" class="hide"></section>
   <section id="t-inv" class="hide"></section>
+  <section id="t-ads" class="hide"></section>
   <section id="t-set" class="hide"></section>
 </div>
 
@@ -911,10 +913,39 @@ let _rz; window.addEventListener('resize', () => { clearTimeout(_rz); _rz = setT
 function show(t) {
   VIEW.tab = t;
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
-  ['dash', 'days', 'live', 'prod', 'inv', 'set'].forEach(x => $('#t-' + x).classList.toggle('hide', x !== t));
+  ['dash', 'days', 'live', 'prod', 'inv', 'ads', 'set'].forEach(x => $('#t-' + x).classList.toggle('hide', x !== t));
   if (t === 'live') renderLive();
+  if (t === 'ads') loadAds();
 }
-function logout() { LS.del('pa_pw'); sessionStorage.removeItem('pa_pw'); DATA = null; $('#app').classList.add('hide'); $('#lock').classList.remove('hide'); $('#pw').value = ''; }
+
+// ---------------- AdScout (encrypted module, opens inside this app) ----------------
+let ADS_LOADED = false;
+async function decryptText(box, password) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64d(box.salt), iterations: box.iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(box.iv) }, key, b64d(box.ct)));
+}
+async function loadAds(forcePw) {
+  const T = $('#t-ads'); if (ADS_LOADED && !forcePw) return;
+  const appPw = LS.get('pa_pw', null) || sessionStorage.getItem('pa_pw');
+  T.innerHTML = '<div class="card sub">Loading AdScout…</div>';
+  let box; try { const r = await fetch('adscout.enc.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw 0; box = await r.json(); }
+  catch (e) { T.innerHTML = '<div class="card">AdScout data not published yet.</div>'; return; }
+  let html = null;
+  for (const pw of [forcePw, LS.get('ads_pw', null), appPw]) { if (!pw) continue; try { html = await decryptText(box, pw); if (pw !== appPw) LS.set('ads_pw', pw); break; } catch (e) {} }
+  if (!html) {
+    T.innerHTML = `<div class="card" style="max-width:380px;margin:20px auto"><b>🔎 AdScout is locked</b><div class="sub" style="margin:6px 0 10px">Enter the AdScout passcode once on this device.</div>
+      <input id="adsPw" type="password" style="width:100%;margin-bottom:8px" autocomplete="off"><button class="pri" id="adsGo" style="width:100%">Unlock</button><div id="adsMsg" class="sub" style="margin-top:8px"></div></div>`;
+    const go = async () => { const v = $('#adsPw').value; try { await decryptText(box, v); loadAds(v); } catch (e) { $('#adsMsg').textContent = 'Wrong passcode.'; } };
+    $('#adsGo').onclick = go; $('#adsPw').onkeydown = e => { if (e.key === 'Enter') go(); };
+    return;
+  }
+  ADS_LOADED = true;
+  html = html.replace('<html lang="en">', '<html lang="en" data-theme="dark">');
+  T.innerHTML = '<iframe id="adsFrame" style="width:100%;height:calc(100vh - 150px);min-height:480px;border:1px solid var(--line);border-radius:12px;background:var(--card)" allow="clipboard-write" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>';
+  $('#adsFrame').srcdoc = html;
+}
+function logout() { LS.del('pa_pw'); LS.del('ads_pw'); ADS_LOADED = false; sessionStorage.removeItem('pa_pw'); DATA = null; $('#app').classList.add('hide'); $('#lock').classList.remove('hide'); $('#pw').value = ''; }
 async function tryUnlock(pw, remember, silent) {
   $('#unlockBtn').disabled = true; $('#lockMsg').textContent = silent ? '' : 'Unlocking…';
   try {
