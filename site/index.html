@@ -11,6 +11,8 @@
 <style>
 :root{--bg:#f4f6fb;--card:#fff;--ink:#0f172a;--mut:#64748b;--line:#e2e8f0;--acc:#0d9488;--good:#15803d;--bad:#b91c1c;--warn:#b45309;--chip:#eef2f7}
 @media (prefers-color-scheme:dark){:root{--bg:#0b1220;--card:#111a2e;--ink:#e5e9f2;--mut:#93a0b8;--line:#22304d;--acc:#2dd4bf;--good:#4ade80;--bad:#f87171;--warn:#fbbf24;--chip:#1a2540}}
+html[data-theme=light]{color-scheme:light;--bg:#f4f6fb;--card:#fff;--ink:#0f172a;--mut:#64748b;--line:#e2e8f0;--acc:#0d9488;--good:#15803d;--bad:#b91c1c;--warn:#b45309;--chip:#eef2f7}
+html[data-theme=dark]{color-scheme:dark;--bg:#0b1220;--card:#111a2e;--ink:#e5e9f2;--mut:#93a0b8;--line:#22304d;--acc:#2dd4bf;--good:#4ade80;--bad:#f87171;--warn:#fbbf24;--chip:#1a2540}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);-webkit-text-size-adjust:100%}
 .wrap{max-width:1100px;margin:0 auto;padding:12px 12px 90px}
@@ -152,6 +154,7 @@ details.more>summary::-webkit-details-marker{display:none}
   <header>
     <h1>📊 Mr-Profit</h1>
     <span class="sub" id="syncInfo"></span>
+    <button id="themeBtn" title="Light / dark mode">Theme</button>
     <button id="reloadBtn" title="Refresh">↻</button>
     <button id="logoutBtn" title="Lock">🔒</button>
   </header>
@@ -197,6 +200,14 @@ const PIPE = new Set(['ACCEPTED', 'SCHEDULED', 'PACKAGING', 'DELIVERY_INPROGRESS
 const LOST = new Set(['REFUSED', 'CANCELED', 'UNREACHABLE', 'DUPLICATED']);
 
 const $ = s => document.querySelector(s);
+function curTheme() { let t = null; try { t = localStorage.getItem('mp_theme'); } catch (e) {} return t || (matchMedia('(prefers-color-scheme:light)').matches ? 'light' : 'dark'); }
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t; try { localStorage.setItem('mp_theme', t); } catch (e) {}
+  const b = document.getElementById('themeBtn'); if (b) b.textContent = t === 'dark' ? 'Light mode' : 'Dark mode';
+  const f = document.getElementById('adsFrame'); try { if (f && f.contentDocument) f.contentDocument.documentElement.dataset.theme = t; } catch (e) {}
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'dark' ? '#0f172a' : '#f4f6fb';
+}
+document.documentElement.dataset.theme = curTheme();
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
@@ -956,7 +967,7 @@ async function loadAds(forcePw) {
 }
 function mountAds(html) {
   const T = $('#t-ads');
-  html = html.replace('<html lang="en">', '<html lang="en" data-theme="dark">');
+  html = html.replace('<html lang="en">', '<html lang="en" data-theme="' + curTheme() + '">');
   T.innerHTML = '<iframe id="adsFrame" style="width:100%;height:calc(100vh - 150px);min-height:480px;border:1px solid var(--line);border-radius:12px;background:var(--card)" allow="clipboard-write" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads"></iframe>';
   $('#adsFrame').srcdoc = html;
 }
@@ -1037,6 +1048,7 @@ document.querySelectorAll('#nav button').forEach(b => b.onclick = () => { show(b
   const pw = LS.get('pa_pw', null) || sessionStorage.getItem('pa_pw');
   if (pw) tryUnlock(pw, !!LS.get('pa_pw', null), true);
 })();
+applyTheme(curTheme()); document.getElementById('themeBtn').onclick = () => { if (typeof VIEW !== 'undefined' && VIEW.tab === 'live' && typeof M !== 'undefined' && M) setTimeout(renderLive, 50); applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); };
 </script>
 </body>
 </html>
