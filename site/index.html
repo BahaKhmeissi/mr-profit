@@ -44,7 +44,7 @@ header h1{display:none}header{justify-content:flex-end}
 @media (min-width:700px){.kpis{grid-template-columns:repeat(5,1fr)}}
 @media (max-width:699px){.kpis .kpi:last-child{grid-column:1/-1}}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
-.kpi .l{font-size:12px;color:var(--mut)}
+.kpi{cursor:pointer}.kpi.on{outline:2px solid var(--acc,#38bdf8)}.kpi .l{font-size:12px;color:var(--mut)}
 .kpi .v{font-size:22px;font-weight:750;margin:2px 0}
 .kpi .s{font-size:12px;color:var(--mut)}
 .pos{color:var(--good)}.neg{color:var(--bad)}.warn{color:var(--warn)}
@@ -430,6 +430,7 @@ function renderDash() {
   const max = Math.max(1, ...days.map(Math.abs));
   $('#t-dash').innerHTML = `
   <div class="kpis">${kpi('Today', t)}${kpi('Yesterday', y)}${kpi('Last 7 days', w)}${kpi('This month', mo)}${kpi('All time <span class="mut">(since ' + allFrom.slice(5).replace('-', '/') + ')</span>', all)}</div>
+  <div id="kpiDetail"></div>
   <div class="card"><h2>Profit per day (last 14 days)</h2>
     <div class="bars" id="bars">${days.map((v, i) => `<div data-i="${i}" style="height:${Math.max(3, Math.abs(v) / max * 100)}%;background:${v >= 0 ? 'var(--good)' : 'var(--bad)'}"><span>${dateList(todayStr(-13), T)[i].slice(8)}</span></div>`).join('')}<div id="tip" class="tip hide"></div></div>
     <div style="height:18px"></div><div class="sub">Hover or tap a bar for details · click it to open that day.</div></div>
@@ -448,6 +449,9 @@ function renderDash() {
   </div>
   <div class="card sub">Profit = what GibShip pays you for delivered orders (sale − delivery fee − product cost, in USDT) − Meta ad spend${S.dailyOther ? ' − other daily costs' : ''}. Orders count on the day they were delivered; ads on the day they were spent.</div>`;
   wireBars();
+  const KR = [[T, T, 'Today'], [Y, Y, 'Yesterday'], [todayStr(-6), T, 'Last 7 days'], [mStart, T, 'This month'], [allFrom, T, 'All time']];
+  $('#t-dash').querySelectorAll('.kpis .kpi').forEach((el, i) => el.onclick = () => { VIEW.kd = (VIEW.kd && VIEW.kd.label === KR[i][2]) ? null : { from: KR[i][0], to: KR[i][1], label: KR[i][2] }; periodDetail(); });
+  periodDetail();
 }
 function wireBars() {
   const bars = $('#bars'), tip = $('#tip'); if (!bars) return;
@@ -514,6 +518,32 @@ function renderDays() {
   $('#t-days').querySelectorAll('[data-pg]').forEach(b => b.onclick = () => { const v = b.dataset.pg; VIEW.page = v === 'prev' ? VIEW.page - 1 : v === 'next' ? VIEW.page + 1 : +v; renderDays(); });
   const ps = $('#perSel'); if (ps) ps.onchange = () => { VIEW.per = +ps.value; VIEW.page = 0; renderDays(); };
   $('#t-days').querySelectorAll('tr[data-d]').forEach(tr => tr.onclick = () => dayDetail(tr.dataset.d));
+}
+function periodDetail() {
+  const el = $('#kpiDetail'); if (!el) return;
+  document.querySelectorAll('.kpis .kpi').forEach(k => k.classList.toggle('on', !!VIEW.kd && k.querySelector('.l').textContent.startsWith(VIEW.kd.label)));
+  if (!VIEW.kd) { el.innerHTML = ''; return; }
+  const { from, to, label } = VIEW.kd; const u = VIEW.cur === 'MRU' ? 'MRU' : '$', k = VIEW.cur === 'MRU' ? S.usdtRate : 1;
+  const t = sumDays(M, from, to), m = money(t);
+  const days = dateList(from, to).map(d => M.byDay[d]).filter(Boolean);
+  const orders = [], camps = {}, prods = {};
+  for (const r of days) {
+    for (const { o, e } of r.orders) { orders.push({ d: r.d, o, e }); for (const l of e.lines) { const p = prods[l.sku] = prods[l.sku] || { q: 0, n: 0, pay: 0 }; p.q += l.qty; p.n++; p.pay += e.payout / (e.lines.length || 1); } }
+    for (const [c, v] of Object.entries(r.camps || {})) camps[c] = (camps[c] || 0) + v;
+  }
+  orders.sort((a, b) => b.d.localeCompare(a.d));
+  const kv = (a, b, c = '') => `<div class="kv"><span>${a}</span><b class="${c}">${b}</b></div>`;
+  el.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="margin:0">${label} <span class="sub">${from === to ? from : from + ' → ' + to}</span></h2><div class="row" style="gap:6px">${curSeg()}<button id="kdClose">✕</button></div></div>
+  ${kv('Delivered orders', t.delivered)}${kv('Sales', fm(m.sales) + ' ' + u)}${kv('GibShip fees', '−' + fm(m.fees) + ' ' + u)}${kv('Product cost', '−' + fm(m.products) + ' ' + u)}
+  ${kv('Payout (what GibShip pays you)', fm(m.payout) + ' ' + u)}${kv('Ad spend', '−' + fm(m.ads) + ' ' + u)}${t.other ? kv('Other daily costs', '−' + fm(t.other * k) + ' ' + u) : ''}
+  <div class="kv" style="border-top:1px solid var(--line,#26324a);margin-top:6px;padding-top:6px"><span><b>Profit</b></span><b class="${cls(t.profit)}">${fm(m.profit)} ${u}</b></div>
+  ${t.ads ? `<div class="sub">ROI ${fmt(t.payout / t.ads)}x · profit per order ${t.delivered ? fm(m.profit / t.delivered) : '—'} ${u}</div>` : ''}
+  <h2 style="margin-top:14px">By product</h2><div class="scroll"><table class="tbl"><tr><th>Product</th><th>Units</th><th>Orders</th></tr>
+  ${Object.entries(prods).sort((a, b) => b[1].q - a[1].q).map(([sku, p]) => `<tr><td>${esc(prodName(sku))}</td><td>${p.q}</td><td>${p.n}</td></tr>`).join('') || '<tr><td colspan=3>No delivered orders</td></tr>'}</table></div>
+  <h2 style="margin-top:14px">Ad spend by campaign</h2><table class="tbl">${Object.entries(camps).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<tr><td>${esc(c)}</td><td>${fm(v * k)} ${u}</td></tr>`).join('') || '<tr><td>No ad spend</td></tr>'}</table>
+  <h2 style="margin-top:14px">Orders (${orders.length})</h2><div class="scroll"><table class="tbl"><tr><th>Day</th><th>Order</th><th>Products</th><th>City</th><th>Sale ${u}</th><th>Fee ${u}</th><th>Cost ${u}</th><th>Payout ${u}</th></tr>
+  ${orders.map(({ d, o, e }) => { const x = money({ rev: e.rev, feeUsd: e.feeUsd, costUsd: e.costUsd, payout: e.payout, ads: 0, profit: 0 }); return `<tr><td>${d.slice(5)}</td><td>${esc(o.ext || o.id)}</td><td>${e.lines.map(l => esc(prodName(l.sku)) + ' ×' + l.qty).join(', ')}</td><td>${esc(e.city || '?')}</td><td>${fm(x.sales)}</td><td>${fm(x.fees)}</td><td>${fm(x.products)}</td><td>${fm(x.payout)}</td></tr>`; }).join('') || '<tr><td colspan=8>No delivered orders</td></tr>'}</table></div></div>`;
+  wireCur(el, periodDetail); $('#kdClose').onclick = () => { VIEW.kd = null; periodDetail(); };
 }
 function dayDetail(d) {
   const r = M.byDay[d]; const el = $('#dayDetail'); const u = VIEW.cur === 'MRU' ? 'MRU' : '$';
